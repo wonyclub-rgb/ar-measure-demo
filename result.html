@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>염소 3D 계측 결과</title>
+<meta name="claude:search" content="휴대폰으로 찍은 염소 사진 한 장을 연구소 PC가 3D로 복원해 체고·체장을 잰 결과 화면. 색 점군 3D 보기, 측정선, 사진·깊이 영상, 측정 정보.">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07131c;--panel:#0d1f2b;--panel2:#11293a;--line:#1d3d52;--ink:#e8f3f8;--soft:#8fb0c2;--cyan:#38d6f0;--green:#3ddc84;--amber:#ffb547;--red:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans KR",system-ui,sans-serif}
+body{overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px max(14px,2.5vw);border-bottom:1px solid var(--line);background:linear-gradient(90deg,#0b2333,#07131c)}
+h1{font-size:clamp(18px,2.2vw,26px);margin:0;font-weight:800;line-height:1.2}
+h1 small{display:block;font-size:13px;font-weight:400;color:var(--soft);word-break:break-all}
+.badge{border:1px solid var(--amber);color:var(--amber);border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+.spacer{flex:1}
+a.back{color:var(--cyan);font-weight:700;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:12px;padding:12px max(14px,2.5vw)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.ptitle{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--soft);margin:0 0 8px}
+.ptitle .r{margin-left:auto;display:flex;gap:6px}
+#view{position:relative;height:min(62vh,600px);border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#123247,#07131c 75%)}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+.legend{position:absolute;left:10px;bottom:10px;font-size:12px;color:var(--soft);background:#07131ccc;border-radius:8px;padding:6px 8px;line-height:1.6}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;font-size:13px;font-weight:600;white-space:nowrap;background:transparent;color:var(--soft);border:0;padding:6px 10px;min-height:32px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--cyan);color:#05202a}
+button:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card .k{font-size:13px;color:var(--soft);font-weight:600}
+.card .v{font-size:clamp(26px,3vw,38px);font-weight:800;line-height:1.1;margin:4px 0;font-variant-numeric:tabular-nums}
+.card .v small{font-size:.45em;font-weight:600;color:var(--soft);margin-left:2px}
+.card .s{font-size:12px;color:var(--soft)}
+.card.w .v{color:var(--amber)}.card.l .v{color:var(--green)}.card.h .v{color:var(--cyan)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:10px}
+.step{border:1px solid var(--cyan);background:#0f3a4c;border-radius:10px;padding:8px;font-size:12px;color:var(--ink);text-align:center;line-height:1.35}
+.step b{display:block;font-size:13px}
+.side{display:flex;flex-direction:column;gap:12px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:13px;margin:0}
+.kv dt{color:var(--soft)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.shot img{width:100%;display:block;border-radius:10px;background:#000}
+.note{font-size:12px;color:var(--soft);line-height:1.6}
+#state{font-weight:700;color:var(--cyan)}
+@media (max-width:960px){main{grid-template-columns:minmax(0,1fr)}#view{height:56vh}}
+@media (max-width:560px){.cards{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cards .w{grid-column:1/-1}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}.step{font-size:11px;padding:6px}.ptitle .r{margin-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>염소 3D 계측 결과<small id="fname">불러오는 중…</small></h1>
+  <span class="badge">휴대폰 사진 · AI 깊이 추정(시험)</span>
+  <span class="spacer"></span>
+  <span id="state"></span>
+  <a class="back" href="app.html">← 다시 찍기</a>
+</header>
+<main>
+  <section class="panel" aria-label="3D 복원 화면">
+    <div class="ptitle">3D 복원 (바닥 기준 좌표, 실제 색)
+      <span class="r"><span class="seg" role="group" aria-label="점 색"><button data-c="rgb" aria-pressed="true">사진 색</button><button data-c="h" aria-pressed="false">높이 색</button></span></span></div>
+    <div id="view"><div class="legend"><i style="background:#ff4fd8"></i>체고·체장 측정선 <i style="background:#e8f3f8;margin-left:8px"></i>휴대폰 위치<br>끌어서 돌리기 · 두 손가락/휠로 확대</div></div>
+    <div class="steps">
+      <div class="step"><b>① 휴대폰 촬영</b>사진 1장</div>
+      <div class="step"><b>② AI 깊이</b>화소별 거리</div>
+      <div class="step"><b>③ 3D 복원</b>바닥 자동 인식</div>
+      <div class="step"><b>④ 자동 계측</b>체고·체장</div>
+      <div class="step"><b>⑤ 결과 저장</b>기록표·그림</div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="panel" aria-label="측정 결과">
+      <div class="ptitle">측정 결과</div>
+      <div class="cards">
+        <div class="card w"><div class="k">중량</div><div class="v">—</div><div class="s">로드셀 연결 전</div></div>
+        <div class="card l"><div class="k">체장</div><div class="v" id="vl">—</div><div class="s" id="sl"></div></div>
+        <div class="card h"><div class="k">체고</div><div class="v" id="vh">—</div><div class="s" id="sh"></div></div>
+      </div>
+    </section>
+    <section class="panel shot" aria-label="카메라 영상">
+      <div class="ptitle">찍은 사진 <span class="r"><span class="seg" role="group" aria-label="영상 종류"><button data-v="photo" aria-pressed="true">컬러</button><button data-v="depth" aria-pressed="false">깊이(AI)</button></span></span></div>
+      <img id="shot" alt="찍은 사진">
+    </section>
+    <section class="panel" aria-label="측정 정보">
+      <div class="ptitle">측정 정보</div>
+      <dl class="kv" id="kv"></dl>
+      <p class="note" id="notes" style="margin:10px 0 0"></p>
+    </section>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const cm = v => v == null ? null : (Math.round(v * 1000) / 10).toFixed(1);
+let R = null, colorMode = 'rgb';
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const cam3 = new THREE.PerspectiveCamera(42, 1, 0.05, 80);
+const G = (x, y, z) => new THREE.Vector3(x, z, -y);
+const orbit = { th: 0.9, ph: 0.35, r: 3.2, base: 3.2, tgt: new THREE.Vector3(0, 0.4, 0) };
+function placeCam() { const { th, ph, r, tgt } = orbit; cam3.position.set(tgt.x + r * Math.cos(ph) * Math.sin(th), tgt.y + r * Math.sin(ph), tgt.z + r * Math.cos(ph) * Math.cos(th)); cam3.lookAt(tgt); }
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); cam3.aspect = w / h; cam3.updateProjectionMatrix(); orbit.r = orbit.base / Math.min(1, Math.pow(cam3.aspect, 0.85)); placeCam(); }
+new ResizeObserver(resize).observe(view);
+let drag = null, pinch = null; const pts = new Map(); const el = renderer.domElement;
+el.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; });
+el.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) { orbit.base *= pinch / d; orbit.base = Math.min(15, Math.max(0.8, orbit.base)); resize(); } pinch = d; return; }
+  if (!drag) return; orbit.th -= (e.clientX - drag[0]) * 0.008; orbit.ph = Math.min(1.45, Math.max(-0.2, orbit.ph + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; placeCam();
+});
+const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
+el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+el.addEventListener('wheel', e => { e.preventDefault(); orbit.base = Math.min(15, Math.max(0.8, orbit.base * (1 + Math.sign(e.deltaY) * 0.08))); resize(); }, { passive: false });
+const line = (p, c) => new THREE.Line(new THREE.BufferGeometry().setFromPoints(p), new THREE.LineBasicMaterial({ color: c }));
+const dec = (b64, T) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return T === 'i16' ? new Int16Array(u.buffer) : u; };
+let cloud = null, P = null, C = null;
+function drawCloud() {
+  if (cloud) { scene.remove(cloud); cloud.geometry.dispose(); }
+  const n = P.length / 3, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color();
+  let zmax = 0.01; for (let i = 0; i < n; i++) zmax = Math.max(zmax, P[3 * i + 2] / 1000);
+  for (let i = 0; i < n; i++) {
+    const x = P[3 * i] / 1000, y = P[3 * i + 1] / 1000, z = P[3 * i + 2] / 1000;
+    pos.set([x, z, -y], 3 * i);
+    if (colorMode === 'rgb' && C) c.setRGB(C[3 * i] / 255, C[3 * i + 1] / 255, C[3 * i + 2] / 255); else c.setHSL(0.62 - 0.5 * Math.min(1, z / zmax), 0.85, 0.55);
+    col.set([c.r, c.g, c.b], 3 * i);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  cloud = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.017, vertexColors: true })); scene.add(cloud);
+}
+function build() {
+  scene.add(new THREE.GridHelper(6, 30, 0x1d4a62, 0x123447));
+  P = dec(R.pts, 'i16'); C = R.rgb ? dec(R.rgb, 'u8') : null;
+  // 중심·크기
+  const n = P.length / 3; let mx = 0, my = 0, zt = 0;
+  for (let i = 0; i < n; i++) { mx += P[3 * i]; my += P[3 * i + 1]; zt = Math.max(zt, P[3 * i + 2]); }
+  mx /= n * 1000; my /= n * 1000; zt /= 1000;
+  orbit.tgt.copy(G(mx, my, zt / 2)); orbit.base = Math.max(1.6, zt * 3.2);
+  if (R.cam_pos) {   // 휴대폰 방향에서 시작
+    const cp = R.cam_pos; orbit.th = Math.atan2(cp[0] - mx, -(cp[1] - my)) + 0.75;   // 휴대폰 쪽에서 비스듬히 → 입체감
+    const ph = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.15, 0.015), new THREE.MeshBasicMaterial({ color: 0xe8f3f8 }));
+    ph.position.copy(G(...cp)); ph.lookAt(orbit.tgt); scene.add(ph);
+    scene.add(line([G(...cp), orbit.tgt.clone()], 0x38d6f0));
+    scene.add(line([G(cp[0], cp[1], 0), G(...cp)], 0x1f6f88));
+  }
+  drawCloud();
+  const L = R.lm || {};
+  if (L.withers) {
+    const w = L.withers; scene.add(line([G(w[0], w[1], 0), G(...w)], 0xff4fd8));
+    if (L.shoulder_front && L.pin_bone && R.body_length_m) scene.add(line([G(...L.shoulder_front), G(...L.pin_bone)], 0xff4fd8));
+    for (const p of [L.withers, L.shoulder_front, L.pin_bone].filter(Boolean)) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff4fd8 })); s.position.copy(G(...p)); scene.add(s); }
+  }
+  resize();
+  (function loop() { renderer.render(scene, cam3); requestAnimationFrame(loop); })();
+}
+function fill() {
+  $('fname').textContent = R.file;
+  $('state').textContent = R.status === 'ok' ? '● 계측 완료' : '● ' + R.status;
+  $('vh').innerHTML = R.body_height_m ? `${cm(R.body_height_m)}<small>cm</small>` : '—';
+  $('vl').innerHTML = R.body_length_m ? `${cm(R.body_length_m)}<small>cm</small>` : '—';
+  $('sh').textContent = R.body_height_m ? '바닥 → 기갑점' : '산출 불가';
+  $('sl').textContent = R.body_length_m ? '견갑 앞 → 좌골단' : (R.body_vs_view_deg != null && R.body_vs_view_deg < 35 ? '정면 사진 · 옆모습 필요' : '산출 불가');
+  const kv = [
+    ['휴대폰 높이(자동)', R.camera_height_m != null ? `${cm(R.camera_height_m)} cm` : '—'],
+    ['염소까지 거리', R.distance_m != null ? `${R.distance_m.toFixed(2)} m` : '—'],
+    ['몸 방향(90° = 옆모습)', R.body_vs_view_deg != null ? `${Math.round(R.body_vs_view_deg)}°` : '—'],
+    ['머리끝 높이(참고)', R.bbox ? `${cm(R.bbox.top_m)} cm` : '—'],
+    ['처리 시간(연구소 PC)', R.proc_s != null ? `${R.proc_s.toFixed(0)} 초` : '—'],
+    ['측정 시각', R.made],
+  ];
+  $('kv').innerHTML = kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('notes').textContent = (R.notes || []).join(' · ') + ' · 사진 한 장의 크기는 AI 추정이라 줄자 실측과 비교 중이며, 정식 계측은 다중 RGB-D 게이트로 합니다.';
+  setShot('photo');
+}
+function setShot(k) { document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === k)); $('shot').src = k === 'depth' && R.depth_img ? R.depth_img : R.photo; $('shot').alt = k === 'depth' ? 'AI 깊이 영상' : '찍은 사진'; }
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => setShot(b.dataset.v));
+document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { colorMode = b.dataset.c; document.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (P) drawCloud(); });
+
+async function server() {
+  try { const c = JSON.parse(localStorage.getItem('goat_conn_v1') || '{}'); if (c.srv) return c.srv.replace(/\/+$/, ''); } catch (e) {}
+  const r = await fetch('endpoint.json?t=' + Date.now(), { cache: 'no-store' }); return (await r.json()).url.replace(/\/+$/, '');
+}
+(async () => {
+  const q = new URLSearchParams(location.search), f = q.get('f');
+  try {
+    if (!f) throw new Error('결과 이름이 없습니다');
+    const u = q.get('src') || (await server() + '/api/dash/' + encodeURIComponent(f));
+    const r = await fetch(u, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status === 404 ? '결과를 찾지 못했습니다' : '서버 ' + r.status);
+    R = await r.json(); fill();
+    if (R.pts) build(); else { $('view').insertAdjacentHTML('beforeend', '<p class="note" style="position:absolute;inset:40% 0 auto;text-align:center">3D 점군 없음 — 대상을 찾지 못했습니다</p>'); }
+  } catch (e) { $('fname').textContent = '불러오기 실패: ' + e.message + ' (연구소 PC가 꺼져 있으면 열리지 않습니다)'; }
+})();
+}
+</script>
+</body>
+</html>

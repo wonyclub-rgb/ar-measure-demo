@@ -173,7 +173,13 @@ async function measure(f) {
       if (s.state === '대기') { $('msg').textContent = `앞 측정 기다리는 중 · ${sec}초`; continue; }
       if (s.state === '처리중') { $('msg').textContent = `3D 복원 중… ${sec}초`; bar(Math.min(95, 5 + 90 * sec / est)); continue; }
       if (s.state === '오류') throw new Error(s.error || (s.row && s.row['주의']) || '분석 오류');
-      bar(100); show(s.row || {}, s.png, video);
+      bar(100);
+      if (!video && s.row && s.row['상태'] === 'ok') {   // 사진: 3D 계측 화면으로 바로 이동
+        $('msg').textContent = `측정 완료 · ${sec}초 · 3D 화면 여는 중…`;
+        location.href = 'result.html?f=' + encodeURIComponent(file.name.replace(/\.[^.]+$/, ''));
+        return;
+      }
+      show(s.row || {}, s.png, video);
       $('msg').textContent = `측정 완료 · ${sec}초`;
       $('res').scrollIntoView({ behavior: 'smooth', block: 'start' });
       break;
