@@ -59,6 +59,7 @@ input[type=range]{flex:1;accent-color:var(--cyan);min-height:44px}
 #lc{width:100%;height:120px;display:block}
 .note{font-size:12px;color:var(--soft);line-height:1.6}
 footer{padding:4px max(14px,2.5vw) 24px}
+.annot{grid-column:1/-1}.annot img{display:block;width:100%;max-width:960px;margin:0 auto;max-height:70vh;object-fit:contain;border-radius:10px;background:#050b10}.legend2{font-size:12px;color:#9fb6c4;margin-top:8px}.legend2 i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;vertical-align:middle}.legend2 i:first-child{margin-left:0}
 @media (max-width:960px){main{grid-template-columns:minmax(0,1fr)}#view{height:52vh}.cams{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:560px){.ptitle .r{margin-left:0;width:100%;flex-wrap:wrap}.step{font-size:11px;padding:6px}.cards{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cards .w{grid-column:1/-1}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
@@ -71,6 +72,11 @@ footer{padding:4px max(14px,2.5vw) 24px}
   <span id="stage">불러오는 중…</span>
 </header>
 <main>
+  <section class="panel annot" id="annotP" aria-label="측면 카메라 사진 계측" hidden>
+    <div class="ptitle">측면 카메라 사진 계측 — 기준점(노드)과 체고·체장 <span class="r" id="annotInfo" style="font-size:12px;color:#9fb6c4"></span></div>
+    <img id="annot" alt="측면 카메라 사진 위에 기준점과 체고·체장 선을 그린 그림">
+    <div class="legend2"><i style="background:#ec4899"></i>기준점 <i style="background:#22d3ee"></i>체고(기갑→바닥) <i style="background:#4ade80"></i>체장(어깨 끝→좌골) · 수치는 5대 융합 3D에서 계산</div>
+  </section>
   <section class="panel" aria-label="3D 복원 화면">
     <div class="ptitle">3D 복원 (게이트 좌표, 실제 처리 프로그램 결과)
       <span class="r"><span class="seg" role="group" aria-label="복원 방식"><button data-m="B" aria-pressed="true">5대 융합</button><button data-m="A" aria-pressed="false" id="abtn">1대만</button></span>
@@ -337,6 +343,9 @@ $('play').onclick = () => { if (playing) return stop(); playing = true; $('play'
 
 fetch('dashboard/data.json').then(r => r.json()).then(d => {
   D = d; F = d.frames; D.single_camera = d.single_camera || 'left';
+  if (d.annot_side) { const a = d.annot_side, cm = v => v == null ? '—' : (v * 100).toFixed(1);
+    document.getElementById('annot').src = 'dashboard/' + a.file; document.getElementById('annotP').hidden = false;
+    document.getElementById('annotInfo').textContent = `${a.t.toFixed(1)}초 · 체고 ${cm(a.h)} (정답 ${cm(a.gt_h)}) · 체장 ${cm(a.l)} (정답 ${cm(a.gt_l)}) cm`; }
   $('slider').max = F.length - 1; $('abtn').textContent = '1대만(' + (CAMNAME[D.single_camera] || D.single_camera) + ')';
   buildGate(); buildStatic(); resize(); placeCam(); loop();
   const rep = (d.summary_raw && d.summary_raw.representative_frame) || 0;

@@ -45,6 +45,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offs
 .shot img{width:100%;display:block;border-radius:10px;background:#000}
 .note{font-size:12px;color:var(--soft);line-height:1.6}
 #state{font-weight:700;color:var(--cyan)}
+.annot{grid-column:1/-1}.annot img{display:block;width:100%;max-height:68vh;object-fit:contain;border-radius:10px;background:#050b10}.legend2{font-size:12px;color:#9fb6c4;margin-top:8px}.legend2 i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;vertical-align:middle}.legend2 i:first-child{margin-left:0}
 @media (max-width:960px){main{grid-template-columns:minmax(0,1fr)}#view{height:56vh}}
 @media (max-width:560px){.cards{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cards .w{grid-column:1/-1}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}.step{font-size:11px;padding:6px}.ptitle .r{margin-left:0}}
 </style>
@@ -58,6 +59,11 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offs
   <a class="back" href="app.html">← 다시 찍기</a>
 </header>
 <main>
+  <section class="panel annot" id="annotP" aria-label="사진 계측 표시" hidden>
+    <div class="ptitle">사진 계측 — 기준점(노드)과 체고·체장</div>
+    <img id="annot" alt="기준점과 체고·체장 선을 그린 사진">
+    <div class="legend2"><i style="background:#ec4899"></i>기준점 <i style="background:#22d3ee"></i>체고(기갑→바닥) <i style="background:#4ade80"></i>체장(어깨 끝→좌골)</div>
+  </section>
   <section class="panel" aria-label="3D 복원 화면">
     <div class="ptitle">3D 복원 (바닥 기준 좌표, 실제 색)
       <span class="r"><span class="seg" role="group" aria-label="점 색"><button data-c="rgb" aria-pressed="true">사진 색</button><button data-c="h" aria-pressed="false">높이 색</button></span></span></div>
@@ -176,6 +182,7 @@ function fill() {
   ];
   $('kv').innerHTML = kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   $('notes').textContent = (R.notes || []).join(' · ') + ' · 사진 한 장의 크기는 AI 추정이라 줄자 실측과 비교 중이며, 정식 계측은 다중 RGB-D 게이트로 합니다.';
+  if (R.photo_annot) { $('annot').src = R.photo_annot; $('annotP').hidden = false; }
   setShot('photo');
 }
 function setShot(k) { document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === k)); $('shot').src = k === 'depth' && R.depth_img ? R.depth_img : R.photo; $('shot').alt = k === 'depth' ? 'AI 깊이 영상' : '찍은 사진'; }
