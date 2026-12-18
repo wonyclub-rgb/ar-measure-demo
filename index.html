@@ -63,6 +63,7 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
 #cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px}
 #msg{font-size:18px;font-weight:600;margin:0 0 4px;text-shadow:0 1px 3px #000}
 #sub{font-size:14px;color:#e6e6e6;margin:0 0 10px;text-shadow:0 1px 3px #000}
+#live{flex-basis:100%;margin:0;font-size:15px;font-weight:600;text-shadow:0 1px 3px #000}
 #res{font-size:30px;font-weight:800;margin:0 0 8px;text-shadow:0 1px 4px #000}
 #ov .row{margin:0}
 #ov .go{flex:1}
@@ -146,6 +147,7 @@ label.off input{width:64px;font-size:16px;min-height:40px;border-radius:8px;bord
     <button class="chip" id="mAnimal">동물</button>
     <label class="off" id="offWrap" hidden>몸 중심 보정 <input id="off" type="number" inputmode="decimal" value="8" step="1">cm</label>
     <button class="chip" id="exit" style="margin-left:auto">끝내기</button>
+    <p id="live"></p>
   </div>
   <svg id="cross" viewBox="0 0 44 44"><circle cx="22" cy="22" r="9" fill="none" stroke="#fff" stroke-width="2"/><path d="M22 0v14M22 30v14M0 22h14M30 22h14" stroke="#ff6a2b" stroke-width="3"/></svg>
   <div class="bot">
@@ -168,16 +170,17 @@ const STEPS = {
   person: [
     { key: 'floor', msg: '바닥을 비추세요', sub: '바닥에 고리가 뜨면 누르세요', btn: '바닥 확정' },
     { key: 'foot', msg: '발이 바닥에 닿은 곳', sub: '두 발 사이 바닥에 십자를 맞추세요', btn: '바닥점 찍기' },
-    { key: 'head', msg: '머리 꼭대기', sub: '정수리 가장 높은 곳에 십자를 맞추세요', btn: '머리 찍기' }],
+    { key: 'head', msg: '머리 꼭대기', sub: '화면에서 정수리를 직접 누르거나, 십자를 맞추고 버튼', btn: '머리 찍기' }],
   animal: [
     { key: 'floor', msg: '바닥을 비추세요', sub: '바닥에 고리가 뜨면 누르세요', btn: '바닥 확정' },
     { key: 'hoofF', msg: '앞발굽 바닥 닿은 곳', sub: '카메라 쪽 앞발', btn: '앞발 찍기' },
     { key: 'hoofR', msg: '뒷발굽 바닥 닿은 곳', sub: '카메라 쪽 뒷발', btn: '뒷발 찍기' },
-    { key: 'withers', msg: '기갑(어깨 가장 높은 곳)', sub: '목과 등이 만나는 등선 꼭대기', btn: '기갑 찍기' },
+    { key: 'withers', msg: '기갑(어깨 가장 높은 곳)', sub: '화면에서 직접 누르거나, 십자를 맞추고 버튼', btn: '기갑 찍기' },
     { key: 'shoulder', msg: '견갑 앞끝', sub: '어깨 앞쪽 가장 튀어나온 곳', btn: '견갑 찍기' },
     { key: 'pin', msg: '좌골 끝', sub: '엉덩이 뒤쪽 끝 뼈', btn: '좌골 찍기' }]
 };
 let mode = 'person', step = 0, pts = {}, floorY = null, session = null, hitSrc = null, lastHit = null;
+let lastFloor = null, refSpace = null;
 let collecting = null, camNow = null, plane = null, result = null;
 const marks = [];
 
@@ -264,6 +267,7 @@ $('undo').onclick = () => {
 $('act').onclick = () => {
   if (!STEPS[mode][step]) { store(); restart(true); return; }
   if (STEPS[mode][step].key === 'floor') {
+    if (!lastHit && lastFloor && performance.now() - lastFloor.t < 1500) lastHit = lastFloor.p;
     if (!lastHit) { $('sub').textContent = '아직 바닥을 못 찾았습니다. 천천히 움직여 주세요'; return; }
     floorY = lastHit[1]; step++; show(); return;
   }
@@ -272,12 +276,18 @@ $('act').onclick = () => {
 };
 function finishCollect() {
   const c = collecting; collecting = null; $('act').disabled = false;
-  const o = ARM.mul(c.o, 1 / c.n), d = ARM.unit(c.d);
-  const k = c.key; let p = null;
+  applyRay(c.key, ARM.mul(c.o, 1 / c.n), ARM.unit(c.d));
+}
+// 점 찍기: 화면 가운데 십자(버튼) 또는 화면 터치 위치의 광선
+function curPlane(o) {
+  if (mode === 'person') return pts.foot ? ARM.facingPlane(pts.foot, o) : null;
+  return pts.hoofF && pts.hoofR ? ARM.bodyPlane(pts.hoofF, pts.hoofR, o, (parseFloat($('off').value) || 0) / 100) : null;
+}
+function applyRay(k, o, d) {
+  let p = null;
   if (k === 'foot' || k === 'hoofF' || k === 'hoofR') p = ARM.groundPoint(o, d, floorY);
   else {
-    if (mode === 'person') plane = ARM.facingPlane(pts.foot, o);
-    else plane = ARM.bodyPlane(pts.hoofF, pts.hoofR, o, (parseFloat($('off').value) || 0) / 100);
+    plane = curPlane(o);
     if (!plane) { $('sub').textContent = '앞발과 뒷발이 너무 가깝습니다. 되돌리기 후 다시 찍어 주세요'; return; }
     p = ARM.onPlane(o, d, plane);
     pts['graze_' + k] = ARM.grazeDeg(d, plane);
@@ -325,15 +335,28 @@ $('start').onclick = async () => {
   await renderer.xr.setSession(session);
   const viewer = await session.requestReferenceSpace('viewer');
   hitSrc = await session.requestHitTestSource({ space: viewer });
+  // 화면을 직접 눌러 점 찍기(위·아래 버튼 영역 제외)
+  for (const el of document.querySelectorAll('#ov .top, #ov .bot')) el.addEventListener('beforexrselect', e => e.preventDefault());
+  session.addEventListener('select', e => {
+    const s = STEPS[mode][step]; if (!s || collecting || !refSpace) return;
+    const pose = e.frame.getPose(e.inputSource.targetRaySpace, refSpace); if (!pose) return;
+    const tr = pose.transform, qq = new THREE.Quaternion(tr.orientation.x, tr.orientation.y, tr.orientation.z, tr.orientation.w);
+    const dv = new THREE.Vector3(0, 0, -1).applyQuaternion(qq), o = [tr.position.x, tr.position.y, tr.position.z], d = [dv.x, dv.y, dv.z];
+    if (s.key === 'floor') {
+      const h = lastHit; if (!h) { $('sub').textContent = '아직 바닥을 못 찾았습니다'; return; }
+      floorY = h[1]; step++; show(); return;
+    }
+    applyRay(s.key, o, d);
+  });
   session.addEventListener('end', () => { $('ov').classList.remove('on'); hitSrc = null; session = null; floorY = null; restart(false); });
   restart(false);
 };
 $('exit').onclick = () => session && session.end();
 
-const q = new THREE.Quaternion(), fwd = new THREE.Vector3();
+const q = new THREE.Quaternion(), fwd = new THREE.Vector3(); let liveN = 0;
 renderer.setAnimationLoop((t, frame) => {
   if (!frame) return;
-  const ref = renderer.xr.getReferenceSpace();
+  const ref = renderer.xr.getReferenceSpace(); refSpace = ref;
   const vp = frame.getViewerPose(ref);
   if (vp) {
     const tr = vp.transform; q.set(tr.orientation.x, tr.orientation.y, tr.orientation.z, tr.orientation.w);
@@ -352,7 +375,7 @@ renderer.setAnimationLoop((t, frame) => {
       if (p) {
         const m = p.transform.matrix;
         if (m[5] > 0.9) {                       // 위를 향한 면(바닥·평평한 면)만
-          lastHit = [m[12], m[13], m[14]];
+          lastHit = [m[12], m[13], m[14]]; lastFloor = { p: lastHit, t: performance.now() };
           if (step === 0) { reticle.visible = true; reticle.matrix.fromArray(m); }
         }
       }
@@ -361,6 +384,17 @@ renderer.setAnimationLoop((t, frame) => {
   if (floorY != null && camNow && step > 0) {    // 바닥 확정 후: 바닥 높이 평면 위 조준점
     const g = ARM.groundPoint(camNow.o, camNow.d, floorY);
     if (g) { reticle.visible = true; reticle.matrix.makeTranslation(g[0], g[1], g[2]); }
+  }
+  // 실시간 표시: 폰 높이(바닥 확인용), 십자가 가리키는 높이·거리
+  if (camNow && frame && (++liveN % 6 === 0)) {
+    const t = [];
+    if (floorY != null) {
+      t.push(`폰 높이 ${cm(camNow.o[1] - floorY)}`);
+      const pl = curPlane(camNow.o), a = pl ? ARM.onPlane(camNow.o, camNow.d, pl) : null;
+      if (a) t.push(`십자 높이 ${cm(a[1] - floorY)}`);
+      const f = pts.foot || pts.hoofF; if (f) { const h = ARM.sub(camNow.o, f); h[1] = 0; t.push(`거리 ${cm(ARM.len(h))}`); }
+    } else if (lastHit) t.push(`바닥까지 ${cm(camNow.o[1] - lastHit[1])}`);
+    $('live').textContent = t.join(' · ');
   }
   renderer.render(scene, camera);
 });
