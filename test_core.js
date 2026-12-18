@@ -41,4 +41,13 @@ for (const nd of [0.3, 0.6]) {
 // 4) 이상 입력
 console.log(A.bodyPlane([0, floorY, -2], [0.01, floorY, -2], [0, 0, 0], 0) === null ? 'OK  발굽 너무 가까움 → 평면 없음' : (fails++, 'NG'));
 console.log(A.groundPoint([0, 0, 0], [0, 1, 0], floorY) === null ? 'OK  위를 보면 바닥점 없음' : (fails++, 'NG'));
+
+// 5) 사진 모드: 기준 30 cm 가 150 px → 체고 340 px = 68 cm, 체장 370 px = 74 cm
+{ const r = A.photoCalc({ ref1: [100, 900], ref2: [250, 900], ground: [400, 905], top: [400, 565], front: [600, 600], rear: [230, 600] }, 30, 1600, 1200);
+  check('사진 체고', r.height_m, 0.68, 1e-9); check('사진 체장', r.length_m, 0.74, 1e-9);
+  console.log(r.warn.length === 0 ? 'OK  경고 없음' : (fails++, 'NG 경고 ' + r.warn)); }
+{ const r = A.photoCalc({ ground: [400, 905], top: [400, 565], front: [600, 600], rear: [230, 600] }, NaN, 1600, 1200);
+  console.log(r.height_m === undefined && Math.abs(r.ratio - 370 / 340) < 1e-9 ? 'OK  기준 없음 → cm 없음, 비율만' : (fails++, 'NG 기준 없음'));
+  const w = A.photoCalc({ ref1: [100, 300], ref2: [130, 300], ground: [400, 905], top: [400, 565] }, 30, 1600, 1200).warn;
+  console.log(w.length === 2 ? 'OK  짧은 기준·먼 기준 경고 2개' : (fails++, 'NG 경고 ' + w)); }
 process.exit(fails ? 1 : 0);

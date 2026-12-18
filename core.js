@@ -60,7 +60,27 @@
     return 90 - Math.acos(Math.min(1, Math.abs(dot(unit(d), pl.n)))) * 180 / Math.PI;
   }
 
-  const API = { sub, add, mul, dot, cross, len, unit, rayPlane, groundPoint, facingPlane, bodyPlane,
+  // 사진 모드: 픽셀 점 [x,y]. 기준(ref1-ref2)이 refCm 이면 cm/px 로 환산(동물과 같은 거리·평면 가정)
+  function photoCalc(P, refCm, imgW, imgH) {
+    const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const r = { warn: [] };
+    const refPx = P.ref1 && P.ref2 ? d2(P.ref1, P.ref2) : null;
+    const s = refPx && refCm > 0 ? refCm / 100 / refPx : null;      // m/px
+    const hPx = P.ground && P.top ? d2(P.ground, P.top) : null;
+    const lPx = P.front && P.rear ? d2(P.front, P.rear) : null;
+    r.scale_m_per_px = s;
+    if (s && hPx) r.height_m = hPx * s;
+    if (s && lPx) r.length_m = lPx * s;
+    if (hPx && lPx) r.ratio = lPx / hPx;
+    if (refPx != null && imgW && refPx < 0.05 * imgW) r.warn.push('기준 길이가 사진에서 너무 짧습니다(오차 큼)');
+    if (refPx != null && P.ground && imgH) {
+      const my = (P.ref1[1] + P.ref2[1]) / 2;
+      if (Math.abs(my - P.ground[1]) > 0.15 * imgH) r.warn.push('기준이 동물 발 위치와 높이 차이가 큽니다 → 다른 거리일 수 있음');
+    }
+    return r;
+  }
+
+  const API = { photoCalc, sub, add, mul, dot, cross, len, unit, rayPlane, groundPoint, facingPlane, bodyPlane,
     onPlane, personHeight, animalMeasures, grazeDeg };
   g.ARM = API;
   if (typeof module !== 'undefined') module.exports = API;
