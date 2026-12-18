@@ -37,6 +37,7 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
 .photo{background:light-dark(#eef4f1,#151d19)}
 .lead{max-width:46em;margin:0 0 8px}
+.cal{margin:16px 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .pgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
 @media(max-width:760px){.pgrid{grid-template-columns:minmax(0,1fr)}}
 .cwrap{position:relative;background:light-dark(#dfe7e3,#0b100e);border-radius:12px;overflow:hidden;min-height:200px}
@@ -136,6 +137,13 @@ label.off input{width:64px;font-size:16px;min-height:40px;border-radius:8px;bord
   <div class="wrap">
     <h2>측정 기록</h2>
     <div class="scroll"><table id="log"><thead><tr><th>시각</th><th>대상</th><th>키·체고</th><th>체장</th><th>거리</th></tr></thead><tbody></tbody></table></div>
+    <div class="cal">
+      <b>AR 보정</b> <span class="note" id="calInfo"></span>
+      <div class="row"><span id="calLast">마지막 AR 측정 없음</span>
+        <label class="reflen" style="margin:0">실제 <input id="calTrue" type="number" inputmode="decimal" step="0.1" placeholder="163"> cm</label>
+        <button class="ghost" id="calSet">보정 저장</button><button class="ghost" id="calClr">보정 지우기</button></div>
+      <p class="note">키를 아는 사람을 한 번 재고 실제 키를 넣으면, 그 비율로 다음 측정부터 고쳐서 보여 줍니다. 매번 같은 방향으로 틀릴 때만 효과가 있습니다.</p>
+    </div>
     <div class="row"><button class="ghost" id="copy">기록 복사(CSV)</button><button class="ghost" id="clear">기록 비우기</button><span class="note" id="copied"></span></div>
     <p class="note">기록은 이 휴대폰 브라우저에만 남습니다. 정확도는 아직 실측 대조 전입니다(합성 계산 시험: 조준 흔들림 0.3°에서 체고 약 ±1.5cm, 체장 약 ±2cm). 지원 기기: ARCore 지원 안드로이드 + 크롬. 아이폰 사파리는 웹 AR을 지원하지 않습니다.</p>
   </div>
@@ -169,8 +177,8 @@ const $ = id => document.getElementById(id);
 const STEPS = {
   person: [
     { key: 'floor', msg: '바닥을 비추세요', sub: '바닥에 고리가 뜨면 누르세요', btn: '바닥 확정' },
-    { key: 'foot', msg: '발이 바닥에 닿은 곳', sub: '두 발 사이 바닥에 십자를 맞추세요', btn: '바닥점 찍기' },
-    { key: 'head', msg: '머리 꼭대기', sub: '화면에서 정수리를 직접 누르거나, 십자를 맞추고 버튼', btn: '머리 찍기' }],
+    { key: 'foot', msg: '발뒤꿈치 옆 바닥', sub: '발끝 앞이 아니라 발 가운데~뒤꿈치 높이의 바닥(몸이 서 있는 선)', btn: '바닥점 찍기' },
+    { key: 'head', msg: '머리 꼭대기(머리카락 위 말고 정수리)', sub: '화면에서 정수리를 직접 누르거나, 십자를 맞추고 버튼', btn: '머리 찍기' }],
   animal: [
     { key: 'floor', msg: '바닥을 비추세요', sub: '바닥에 고리가 뜨면 누르세요', btn: '바닥 확정' },
     { key: 'hoofF', msg: '앞발굽 바닥 닿은 곳', sub: '카메라 쪽 앞발', btn: '앞발 찍기' },
@@ -181,6 +189,8 @@ const STEPS = {
 };
 let mode = 'person', step = 0, pts = {}, floorY = null, session = null, hitSrc = null, lastHit = null;
 let lastFloor = null, refSpace = null;
+const CAL = 'ar_cal_v1';
+let cal = 1; try { cal = parseFloat(localStorage.getItem(CAL)) || 1; } catch (e) {}
 let collecting = null, camNow = null, plane = null, result = null;
 const marks = [];
 
@@ -197,14 +207,30 @@ function drawLog() {
     [r.time, ({ person: '사람', animal: '동물', photo_animal: '사진·동물', photo_person: '사진·사람' })[r.mode] || r.mode, cm(r.height_m), cm(r.length_m), cm(r.distance_m)].forEach(v => { tr.insertCell().textContent = v; }); });
 }
 $('copy').onclick = async () => {
-  const rows = load(); const head = 'time,mode,height_m,length_m,hoof_gap_m,distance_m,offset_m,graze_deg,ratio,ref_cm';
-  const csv = [head].concat(rows.map(r => [r.time, r.mode, r.height_m, r.length_m, r.hoof_gap_m, r.distance_m, r.offset_m, r.graze_deg, r.ratio, r.ref_cm].map(v => v == null ? '' : v).join(','))).join('\n');
+  const rows = load(); const head = 'time,mode,height_m,length_m,hoof_gap_m,distance_m,offset_m,graze_deg,ratio,ref_cm,raw_height_m,raw_length_m,cal,phone_h_m';
+  const csv = [head].concat(rows.map(r => [r.time, r.mode, r.height_m, r.length_m, r.hoof_gap_m, r.distance_m, r.offset_m, r.graze_deg, r.ratio, r.ref_cm, r.raw_height_m, r.raw_length_m, r.cal, r.phone_h_m].map(v => v == null ? '' : v).join(','))).join('\n');
   try { await navigator.clipboard.writeText(csv); $('copied').textContent = `${rows.length}건 복사됨`; } catch (e) { $('copied').textContent = '복사가 막혀 있습니다'; }
 };
 $('clear').onclick = () => { if ($('clear').dataset.ask) { save([]); drawLog(); $('clear').textContent = '기록 비우기'; delete $('clear').dataset.ask; } else { $('clear').dataset.ask = 1; $('clear').textContent = '한 번 더 누르면 비웁니다'; } };
 drawLog();
 window.ARLOG = { load, save, drawLog };
+function lastAR() { const r = load().filter(x => (x.mode === 'person' || x.mode === 'animal') && (x.raw_height_m || x.height_m)).map(x => Object.assign({}, x, { raw_height_m: x.raw_height_m || x.height_m })); return r[r.length - 1]; }
+function drawCal() {
+  const L = lastAR();
+  $('calLast').textContent = L ? `마지막 AR ${L.mode === 'person' ? '키' : '체고'} ${(L.raw_height_m * 100).toFixed(1)} cm(보정 전)${L.phone_h_m ? `, 폰 높이 ${(L.phone_h_m * 100).toFixed(0)} cm` : ''} →` : '마지막 AR 측정 없음';
+  $('calInfo').textContent = cal !== 1 ? `×${cal.toFixed(3)} 적용 중` : '보정 없음';
+}
+$('calSet').onclick = () => {
+  const L = lastAR(), t = parseFloat($('calTrue').value);
+  if (!L || !(t > 0)) { $('calInfo').textContent = '마지막 AR 측정과 실제 값이 필요합니다'; return; }
+  cal = t / 100 / L.raw_height_m;
+  if (cal < 0.7 || cal > 1.3) { $('calInfo').textContent = `비율 ×${cal.toFixed(2)}는 너무 커서 저장하지 않았습니다. 바닥을 다시 잡고 재 주세요`; cal = parseFloat(localStorage.getItem(CAL)) || 1; return; }
+  try { localStorage.setItem(CAL, String(cal)); } catch (e) {}
+  drawCal();
+};
+$('calClr').onclick = () => { cal = 1; try { localStorage.removeItem(CAL); } catch (e) {} drawCal(); };
 
+setTimeout(drawCal, 0);
 // ---------- 지원 확인
 (async () => {
   let ok = false;
@@ -301,17 +327,23 @@ function recompute() {
   if (mode === 'person' && pts.head) {
     const base = [pts.head[0], floorY, pts.head[2]]; addLine(base, pts.head);
     result = { height_m: ARM.personHeight(floorY, pts.foot, pts.head) };
+    applyCal(result);
     $('res').textContent = `키 ${cm(result.height_m)}`;
   }
   if (mode === 'animal') {
     if (pts.hoofF && pts.hoofR) addLine(pts.hoofF, pts.hoofR);
     if (pts.withers) addLine([pts.withers[0], floorY, pts.withers[2]], pts.withers);
     if (pts.shoulder && pts.pin) addLine(pts.shoulder, pts.pin);
-    result = ARM.animalMeasures(floorY, pts);
+    result = ARM.animalMeasures(floorY, pts); applyCal(result);
     const t = []; if (result.height_m != null) t.push(`체고 ${cm(result.height_m)}`); if (result.length_m != null) t.push(`체장 ${cm(result.length_m)}`);
     $('res').textContent = t.join(' · ');
   }
   if (result && pts.camPos && (pts.foot || pts.hoofF)) { const f = pts.foot || pts.hoofF; const h = ARM.sub(pts.camPos, f); h[1] = 0; result.distance_m = ARM.len(h); }
+}
+function applyCal(r) {
+  r.raw_height_m = r.height_m; r.raw_length_m = r.length_m; r.cal = cal;
+  if (r.height_m != null) r.height_m *= cal;
+  if (r.length_m != null) r.length_m *= cal;
 }
 function store() {
   if (!result) return;
@@ -320,7 +352,10 @@ function store() {
   const rows = load();
   rows.push({ time: `${now.getFullYear()}-${z(now.getMonth() + 1)}-${z(now.getDate())} ${z(now.getHours())}:${z(now.getMinutes())}`, mode,
     height_m: r4(result.height_m), length_m: r4(result.length_m), hoof_gap_m: r4(result.hoof_gap_m), distance_m: r4(result.distance_m),
-    offset_m: mode === 'animal' ? (parseFloat($('off').value) || 0) / 100 : null, graze_deg: g.length ? r4(Math.min(...g)) : null });
+    offset_m: mode === 'animal' ? (parseFloat($('off').value) || 0) / 100 : null, graze_deg: g.length ? r4(Math.min(...g)) : null,
+    raw_height_m: r4(result.raw_height_m), raw_length_m: r4(result.raw_length_m), cal: r4(cal),
+    phone_h_m: pts.camPos ? r4(pts.camPos[1] - floorY) : null });
+  drawCal();
   save(rows); drawLog();
 }
 const r4 = v => v == null ? null : Math.round(v * 10000) / 10000;
