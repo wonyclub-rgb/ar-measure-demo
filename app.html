@@ -56,6 +56,7 @@ li{margin:4px 0}
     <label class="btn">사진 찍기<input id="ph" type="file" accept="image/*" capture="environment"></label>
     <label class="btn">영상 찍기<input id="vd" type="file" accept="video/*" capture="environment"></label>
   </div>
+  <label class="btn ghost" style="margin-top:10px">앨범에서 고르기(이미 찍은 사진·영상)<input id="al" type="file" accept="image/*,video/*"></label>
   <div id="prev">
     <div id="media"></div>
     <p id="fname"></p>
@@ -106,6 +107,7 @@ function pick(f) {
 }
 $('ph').onchange = e => pick(e.target.files[0]);
 $('vd').onchange = e => pick(e.target.files[0]);
+$('al').onchange = e => pick(e.target.files[0]);
 $('send').onclick = async () => {
   if (!file) return;
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
