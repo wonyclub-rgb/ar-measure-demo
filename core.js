@@ -80,7 +80,55 @@
     return r;
   }
 
-  const API = { photoCalc, sub, add, mul, dot, cross, len, unit, rayPlane, groundPoint, facingPlane, bodyPlane,
+  // ---------- 고정 폰 자동 계측 (live.html)
+  // 휴대폰 좌표: x 오른쪽, y 위, z 화면 밖. 후면 카메라 광축 = -z.
+  // upDev = 중력 반대 방향(가속도계 accelerationIncludingGravity, 정지 시)
+  // angle = 화면 회전(screen.orientation.angle). 영상 프레임은 화면 방향과 같다고 가정
+  function camBasis(upDev, angle) {
+    const t = angle * Math.PI / 180;
+    const right = [Math.cos(t), -Math.sin(t), 0], down = [-Math.sin(t), -Math.cos(t), 0], fwd = [0, 0, -1];
+    let Y = unit(upDev);
+    if (dot(Y, mul(down, -1)) < 0) Y = mul(Y, -1);       // 기기별 부호 차이 보정(화면 위쪽이 하늘 쪽)
+    let fh = sub(fwd, mul(Y, dot(fwd, Y)));
+    if (len(fh) < 1e-3) return null;                     // 카메라가 바로 위·아래를 봄
+    fh = unit(fh);
+    const Z = mul(fh, -1), X = cross(Y, Z);
+    const w = v => [dot(v, X), dot(v, Y), dot(v, Z)];
+    const F = w(fwd);
+    return { right: w(right), down: w(down), fwd: F, pitch_deg: Math.asin(Math.max(-1, Math.min(1, F[1]))) * 180 / Math.PI };
+  }
+  function focalFromFov(W, H, fovLongDeg) { return Math.max(W, H) / 2 / Math.tan(fovLongDeg * Math.PI / 360); }
+  function pixelRay(cam, u, v) {
+    const x = (u - cam.W / 2) / cam.f, y = (v - cam.H / 2) / cam.f;
+    return unit(add(add(mul(cam.basis.right, x), mul(cam.basis.down, y)), cam.basis.fwd));
+  }
+  // box {x0,y0,x1,y1} 픽셀. 카메라 = 원점, 바닥 y = -camH
+  function boxMeasure(cam, box, camH) {
+    const o = [0, 0, 0], floorY = -camH, cx = (box.x0 + box.x1) / 2, vm = (box.y0 + box.y1) / 2;
+    const g = groundPoint(o, pixelRay(cam, cx, box.y1), floorY);
+    if (!g) return null;
+    const pl = facingPlane(g, o);
+    if (!pl) return null;
+    const top = onPlane(o, pixelRay(cam, cx, box.y0), pl);
+    const L = onPlane(o, pixelRay(cam, box.x0, vm), pl), R = onPlane(o, pixelRay(cam, box.x1, vm), pl);
+    return { ground: g, height_m: top ? top[1] - floorY : null, length_m: L && R ? len(sub(L, R)) : null, dist_m: Math.hypot(g[0], g[2]) };
+  }
+  const median = a => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? (b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2) : null; };
+  // 한 번 지나감(samples: {t, ground, height_m, length_m, edge}) 요약
+  function passSummary(S) {
+    const ok = S.filter(s => !s.edge && s.height_m != null);
+    const r = { n: S.length, n_full: ok.length, height_m: median(ok.map(s => s.height_m)), length_m: median(ok.map(s => s.length_m)),
+      dist_m: median(S.map(s => Math.hypot(s.ground[0], s.ground[2]))), duration_s: S.length ? S[S.length - 1].t - S[0].t : 0 };
+    const V = ok.length >= 4 ? ok : S;                    // 속도는 화면 가장자리에 잘린 프레임 빼고
+    if (V.length >= 4 && V[V.length - 1].t - V[0].t > 0.3) {
+      const fit = k => { const n = V.length, mt = V.reduce((a, s) => a + s.t, 0) / n, mx = V.reduce((a, s) => a + s.ground[k], 0) / n;
+        let num = 0, den = 0; for (const s of V) { num += (s.t - mt) * (s.ground[k] - mx); den += (s.t - mt) ** 2; } return den ? num / den : 0; };
+      const vx = fit(0), vz = fit(2); r.speed_mps = Math.hypot(vx, vz); r.dir = vx >= 0 ? '→' : '←';
+    }
+    return r;
+  }
+
+  const API = { camBasis, focalFromFov, pixelRay, boxMeasure, passSummary, median, photoCalc, sub, add, mul, dot, cross, len, unit, rayPlane, groundPoint, facingPlane, bodyPlane,
     onPlane, personHeight, animalMeasures, grazeDeg };
   g.ARM = API;
   if (typeof module !== 'undefined') module.exports = API;
