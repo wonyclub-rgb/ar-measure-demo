@@ -113,6 +113,22 @@
     const L = onPlane(o, pixelRay(cam, box.x0, vm), pl), R = onPlane(o, pixelRay(cam, box.x1, vm), pl);
     return { ground: g, height_m: top ? top[1] - floorY : null, length_m: L && R ? len(sub(L, R)) : null, dist_m: Math.hypot(g[0], g[2]) };
   }
+  // 기울기 보정: 세계 X(수평·좌우) 축으로 deg 만큼 회전 → 광축이 위로 deg
+  function pitchRotate(basis, deg) {
+    if (!deg) return basis;
+    const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    const R = v => [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c];
+    const F = R(basis.fwd);
+    return { right: R(basis.right), down: R(basis.down), fwd: F, pitch_deg: Math.asin(Math.max(-1, Math.min(1, F[1]))) * 180 / Math.PI };
+  }
+  // 키(높이)를 아는 대상의 상자들로 기울기 오차(도)를 찾음. 높이는 기울기에 대해 단조 감소
+  function calibratePitch(cam, boxes, camH, trueH) {
+    const hAt = d => median(boxes.map(b => { const m = boxMeasure({ ...cam, basis: pitchRotate(cam.basis, d) }, b, camH); return m ? m.height_m : NaN; }));
+    let lo = -8, hi = 8, hl = hAt(lo), hh = hAt(hi);
+    if (hl == null || hh == null || (hl - trueH) * (hh - trueH) > 0) return null;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, hm = hAt(m); if (hm == null) return null; if ((hm - trueH) * (hl - trueH) > 0) { lo = m; hl = hm; } else hi = m; }
+    return (lo + hi) / 2;
+  }
   const median = a => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? (b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2) : null; };
   // 한 번 지나감(samples: {t, ground, height_m, length_m, edge}) 요약
   function passSummary(S) {
@@ -128,7 +144,7 @@
     return r;
   }
 
-  const API = { camBasis, focalFromFov, pixelRay, boxMeasure, passSummary, median, photoCalc, sub, add, mul, dot, cross, len, unit, rayPlane, groundPoint, facingPlane, bodyPlane,
+  const API = { pitchRotate, calibratePitch, camBasis, focalFromFov, pixelRay, boxMeasure, passSummary, median, photoCalc, sub, add, mul, dot, cross, len, unit, rayPlane, groundPoint, facingPlane, bodyPlane,
     onPlane, personHeight, animalMeasures, grazeDeg };
   g.ARM = API;
   if (typeof module !== 'undefined') module.exports = API;

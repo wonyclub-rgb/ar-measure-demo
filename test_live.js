@@ -32,4 +32,13 @@ for (const [angle, W, H, upDev, name] of [[0, 720, 1280, [0, 9.7, -1.0], '세로
     const b = boxOf(cam, o); const m = A.boxMeasure(cam, b, 1.0); S.push({ t, ...m, edge: b.x0 < 2 || b.x1 > cam.W - 2 }); }
   const r = A.passSummary(S); check('지나감 속도(허용 3cm/s)', r.speed_mps, 1.2, 0.03); check('지나감 키', r.height_m, 1.7, 0.01); console.log(`   방향 ${r.dir}, 전체 ${r.n} 프레임 중 화면 안 ${r.n_full}`); }
 console.log(A.camBasis([0, 0, 9.8], 0) === null ? 'OK  폰을 눕혀 바닥만 보면 계산 안 함' : (fails++, 'NG 눕힘'));
+// 기울기 센서 2° 틀림 → 3 m 에서 키 아는 사람으로 보정 → 2 m·4.5 m 에서도 맞는지
+{ const real = A.camBasis([9.8 * Math.cos(-0.05), 0, 9.8 * Math.sin(0.05)], 90), W = 1280, H = 720, f = A.focalFromFov(W, H, 63);
+  const camR = { W, H, f, basis: real }, camS = { W, H, f, basis: A.pitchRotate(real, 2) };   // 센서가 2° 틀린 값
+  const mk = z => boxOf(camR, { x: 0, z, w: 0.45, d: 0, h: 1.70, camH: 1.0 });
+  console.log(`보정 전 3 m: ${(A.boxMeasure(camS, mk(-3), 1.0).height_m * 100).toFixed(1)} cm`);
+  const d = A.calibratePitch(camS, [mk(-3), mk(-3.05)], 1.0, 1.70);
+  check('찾은 기울기 오차(°)', d, -2, 0.01);
+  const camC = { ...camS, basis: A.pitchRotate(camS.basis, d) };
+  for (const z of [-2, -4.5]) check(`보정 후 ${-z} m 키`, A.boxMeasure(camC, mk(z), 1.0).height_m, 1.70, 0.003); }
 process.exit(fails ? 1 : 0);

@@ -84,9 +84,8 @@ a{color:inherit}
     <h2>지나간 기록</h2>
     <div class="scroll"><table id="log"><thead><tr><th>시각</th><th>대상</th><th>높이</th><th>길이</th><th>속도</th><th>거리</th><th>프레임</th></tr></thead><tbody></tbody></table></div>
     <div class="row"><button class="ghost" id="copy">기록 복사(CSV)</button><button class="ghost" id="clear">기록 비우기</button><span class="note" id="copied"></span></div>
-    <div class="row"><b>보정</b><span class="note" id="calInfo"></span>
-      <label class="f">실제 키·높이 <input id="calTrue" type="number" inputmode="decimal" step="0.1" placeholder="163" style="border:2px solid var(--line);background:var(--bg);color:var(--ink)"> cm</label>
-      <button class="ghost" id="calSet">마지막 기록으로 보정</button><button class="ghost" id="calClr">보정 지우기</button></div>
+    <div class="row"><b>기울기 보정</b><span class="note" id="calInfo"></span><button class="ghost" id="calClr">보정 지우기</button></div>
+    <p class="note">높이 오차의 대부분은 폰 기울기 센서 오차에서 옵니다(1° 틀리면 3 m 앞 사람 키가 약 10 cm 틀림). 측정 화면에서 키를 아는 사람을 세워 두고 '실제 키로 보정'을 한 번 누르면, 그 폰의 기울기 오차를 찾아 이후 모든 거리에서 고칩니다. 폰 위치를 바꾸면 다시 보정하세요.</p>
     <p class="note">높이 = 인식 상자 위끝(머리끝)까지, 길이 = 상자 좌우 폭(옆모습이면 코~꼬리)입니다. 동물의 기갑 높이·체장과는 다릅니다. 정확도는 실측 대조 전이며, 계산 시험(합성)에서는 키 오차 1 cm 이하, 속도 약 2% 였습니다. 실제 오차는 렌즈 높이·시야각·인식 상자 정확도에 따라 달라집니다. 수동 점 찍기 AR 측정은 <a href="./">첫 화면</a>에 있습니다.</p>
   </div>
 </section>
@@ -101,6 +100,8 @@ a{color:inherit}
     <div class="row" style="margin:0">
       <button class="ghost" id="back">설정으로</button>
       <button class="ghost" id="snap">지금 값 저장</button>
+      <label class="f">실제 키 <input id="trueH" type="number" inputmode="decimal" step="0.1" placeholder="163"> cm</label>
+      <button class="ghost" id="calib">실제 키로 보정</button>
       <label class="f">시야각 <input id="fov" type="number" inputmode="decimal" step="1" value="63">°</label>
     </div>
   </div>
@@ -118,7 +119,10 @@ let acc = [], cur = [], lastSeen = 0, lastRun = 0, live = null;
 const LOGK = 'live_passes_v1', CALK = 'live_cal_v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(LOGK) || '[]'); } catch (e) { return []; } };
 const save = r => { try { localStorage.setItem(LOGK, JSON.stringify(r)); } catch (e) {} };
-let cal = 1; try { cal = parseFloat(localStorage.getItem(CALK)) || 1; } catch (e) {}
+const cal = 1;   // (예전 크기 보정은 쓰지 않음)
+const PCK = 'live_pitch_v1';
+let pcal = 0; try { pcal = parseFloat(localStorage.getItem(PCK)) || 0; } catch (e) {}
+let recent = [];
 const cm = v => v == null ? '-' : (v * 100).toFixed(1) + ' cm';
 const r4 = v => v == null ? null : Math.round(v * 10000) / 10000;
 const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
@@ -130,23 +134,26 @@ function drawLog() {
     [r.time, (r.target === 'person' ? '사람' : '동물') + (r.kind === 'snap' ? '(정지)' : '') + (r.demo ? '·연습' : ''), cm(r.height_m), cm(r.length_m),
       r.speed_mps == null ? '-' : r.speed_mps.toFixed(2) + ' m/s ' + (r.dir || ''), r.dist_m == null ? '-' : r.dist_m.toFixed(2) + ' m', r.n_full + '/' + r.n]
       .forEach(v => { tr.insertCell().textContent = v; }); });
-  $('calInfo').textContent = cal !== 1 ? `×${cal.toFixed(3)} 적용 중` : '보정 없음';
+  $('calInfo').textContent = pcal ? `${pcal > 0 ? '+' : ''}${pcal.toFixed(2)}° 적용 중` : '보정 없음';
 }
 drawLog();
 $('copy').onclick = async () => {
-  const rows = load(), cols = ['time', 'target', 'kind', 'height_m', 'length_m', 'speed_mps', 'dir', 'dist_m', 'n', 'n_full', 'raw_height_m', 'raw_length_m', 'cal', 'cam_h_m', 'pitch_deg', 'fov_deg', 'demo'];
+  const rows = load(), cols = ['time', 'target', 'kind', 'height_m', 'length_m', 'speed_mps', 'dir', 'dist_m', 'n', 'n_full', 'raw_height_m', 'raw_length_m', 'cal', 'cam_h_m', 'pitch_cal_deg', 'pitch_deg', 'fov_deg', 'demo'];
   const csv = [cols.join(',')].concat(rows.map(r => cols.map(c => r[c] == null ? '' : r[c]).join(','))).join('\n');
   try { await navigator.clipboard.writeText(csv); $('copied').textContent = `${rows.length}건 복사됨`; } catch (e) { $('copied').textContent = '복사가 막혀 있습니다'; }
 };
 $('clear').onclick = () => { if ($('clear').dataset.ask) { save([]); drawLog(); $('clear').textContent = '기록 비우기'; delete $('clear').dataset.ask; } else { $('clear').dataset.ask = 1; $('clear').textContent = '한 번 더 누르면 비웁니다'; } };
-$('calSet').onclick = () => {
-  const rows = load().filter(r => r.raw_height_m && !r.demo), L = rows[rows.length - 1], t = parseFloat($('calTrue').value);
-  if (!L || !(t > 0)) { $('calInfo').textContent = '실제 기록 1건과 실제 값이 필요합니다'; return; }
-  const k = t / 100 / L.raw_height_m;
-  if (k < 0.7 || k > 1.3) { $('calInfo').textContent = `×${k.toFixed(2)}는 너무 커서 저장하지 않았습니다. 렌즈 높이를 다시 재 주세요`; return; }
-  cal = k; try { localStorage.setItem(CALK, String(cal)); } catch (e) {} drawLog();
+$('calClr').onclick = () => { pcal = 0; try { localStorage.removeItem(PCK); } catch (e) {} drawLog(); };
+$('calib').onclick = () => {
+  const t = parseFloat($('trueH').value) / 100, R = recent.slice(-20);
+  if (!(t > 0)) { $('lastPass').textContent = '실제 키(cm)를 넣어 주세요'; return; }
+  if (R.length < 8) { $('lastPass').textContent = '대상이 화면에 다 들어온 채로 1~2초 서 있을 때 눌러 주세요'; return; }
+  const d = ARM.calibratePitch(R[R.length - 1].cam, R.map(r => r.box), R[R.length - 1].camH, t);
+  if (d == null) { $('lastPass').textContent = '보정값을 찾지 못했습니다. 렌즈 높이를 다시 확인해 주세요'; return; }
+  if (demo) { $('lastPass').textContent = `연습 화면 보정값 ${d.toFixed(2)}° (연습에서는 저장하지 않음)`; return; }
+  pcal = d; try { localStorage.setItem(PCK, String(d)); } catch (e) {}
+  $('lastPass').textContent = `기울기 보정 ${d > 0 ? '+' : ''}${d.toFixed(2)}° 저장. 이제 다른 거리에서도 맞아야 합니다`; drawLog();
 };
-$('calClr').onclick = () => { cal = 1; try { localStorage.removeItem(CALK); } catch (e) {} drawLog(); };
 const setT = t => { target = t; $('tPerson').classList.toggle('sel', t === 'person'); $('tAnimal').classList.toggle('sel', t === 'animal'); };
 $('tPerson').onclick = () => setT('person'); $('tAnimal').onclick = () => setT('animal');
 
@@ -252,10 +259,11 @@ function loop(now) {
     }
   }
   const angle = demo ? 90 : screenAngle();
-  const basis = ARM.camBasis(up, angle);
+  const rawBasis = ARM.camBasis(up, angle);
+  const basis = rawBasis && ARM.pitchRotate(rawBasis, demo ? 0 : pcal);
   if (!basis) { $('stat').textContent = '폰이 바닥이나 하늘을 바로 보고 있습니다. 세워 주세요'; return; }
   const cam = { W, H, f: ARM.focalFromFov(W, H, parseFloat($('fov').value) || 63), basis };
-  $('stat').textContent = `${demo ? '연습 화면 · ' : ''}폰 높이 ${(camH * 100).toFixed(0)} cm · 기울기 ${basis.pitch_deg.toFixed(1)}° · ${detector || demo ? '인식 중' : '모델 준비 중…'}`;
+  $('stat').textContent = `${demo ? '연습 화면 · ' : ''}폰 높이 ${(camH * 100).toFixed(0)} cm · 기울기 ${basis.pitch_deg.toFixed(1)}°${pcal && !demo ? ` (보정 ${pcal > 0 ? '+' : ''}${pcal.toFixed(1)}°)` : ''} · ${detector || demo ? '인식 중' : '모델 준비 중…'}`;
   $('warn').textContent = !demo && !acc.length ? '기울기 센서 없음 → 수평으로 가정' : shake > 0.35 ? '폰이 흔들립니다. 고정해 주세요' : camH <= 0 ? '렌즈 높이를 넣어 주세요' : '';
   const mine = dets.filter(d => CLS[target].includes(d.name)).sort((a, b) => (b.box.x1 - b.box.x0) * (b.box.y1 - b.box.y0) - (a.box.x1 - a.box.x0) * (a.box.y1 - a.box.y0));
   g.lineWidth = Math.max(2, W / 400); g.font = `700 ${Math.round(W / 40)}px sans-serif`;
@@ -265,6 +273,7 @@ function loop(now) {
     const d = mine[0], b = d.box, m = ARM.boxMeasure(cam, b, camH);
     const edge = b.x0 < W * 0.01 || b.x1 > W * 0.99 || b.y0 < H * 0.01 || b.y1 > H * 0.99;
     g.strokeStyle = edge ? '#ffd24a' : '#ff6a2b'; g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    if (!edge) { recent.push({ box: b, cam: { ...cam, basis: rawBasis }, camH }); if (recent.length > 40) recent.shift(); }
     if (m) {
       cur.push({ t, ground: m.ground, height_m: m.height_m, length_m: m.length_m, edge }); lastSeen = t;
       const hN = target === 'person' ? '키' : '높이(머리끝)', lN = target === 'person' ? '폭' : '길이';
@@ -287,7 +296,7 @@ function finishPass(force) {
 function record(r, kind) {
   const row = { time: stamp(), target, kind, height_m: r4(r.height_m * cal), length_m: r4(r.length_m * cal), speed_mps: r4(r.speed_mps), dir: r.dir || null,
     dist_m: r4(r.dist_m), n: r.n, n_full: r.n_full, raw_height_m: r4(r.height_m), raw_length_m: r4(r.length_m), cal: r4(cal),
-    cam_h_m: live ? r4(live.camH) : null, pitch_deg: live ? r4(live.basis.pitch_deg) : null, fov_deg: parseFloat($('fov').value) || 63, demo: demo ? 1 : null };
+    cam_h_m: live ? r4(live.camH) : null, pitch_cal_deg: demo ? null : r4(pcal), pitch_deg: live ? r4(live.basis.pitch_deg) : null, fov_deg: parseFloat($('fov').value) || 63, demo: demo ? 1 : null };
   const rows = load(); rows.push(row); save(rows); drawLog();
   $('lastPass').textContent = `저장: 높이 ${cm(row.height_m)} · 길이 ${cm(row.length_m)}${row.speed_mps != null ? ` · 속도 ${row.speed_mps.toFixed(2)} m/s ${row.dir}` : ''}${demo ? ` (연습 정답 높이 ${(demo.truth.h * 100).toFixed(0)} cm, 속도 ${demo.truth.v} m/s)` : ''}`;
 }
