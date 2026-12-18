@@ -158,13 +158,17 @@ async function measure(f) {
     const u = await server();
     if (!u) throw new Error('PC 주소를 찾지 못함');
     $('msg').textContent = `보내는 중… (${(file.size / 1048576).toFixed(1)} MB)`;
-    const r = await fetch(u + '/api/measure', { method: 'POST', body: file, headers: { 'X-Pin': conn.pin, 'X-Filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+    const send = () => fetch(u + '/api/measure', { method: 'POST', body: file, headers: { 'X-Pin': conn.pin, 'X-Filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+    let r; try { r = await send(); } catch (e) { await new Promise(res => setTimeout(res, 2000)); r = await send(); }
     const j = await r.json().catch(() => ({}));
     if (r.status === 403) { $('conn').open = true; throw new Error('접속 번호가 틀렸습니다'); }
     if (!r.ok) throw new Error(j.error || ('서버 ' + r.status));
+    let fails = 0;
     for (;;) {
       await new Promise(res => setTimeout(res, 1500));
-      const s = await (await fetch(u + '/api/job/' + j.job, { cache: 'no-store' })).json();
+      let s;
+      try { s = await (await fetch(u + '/api/job/' + j.job, { cache: 'no-store' })).json(); fails = 0; }
+      catch (e) { if (++fails > 20) throw new Error('PC 연결이 끊겼습니다'); continue; }   // 잠깐 끊김은 다시 시도
       const sec = Math.round((Date.now() - t0) / 1000);
       if (s.state === '대기') { $('msg').textContent = `앞 측정 기다리는 중 · ${sec}초`; continue; }
       if (s.state === '처리중') { $('msg').textContent = `3D 복원 중… ${sec}초`; bar(Math.min(95, 5 + 90 * sec / est)); continue; }
