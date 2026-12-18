@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR 체격 측정 데모</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1512);--ink:light-dark(#111614,#eef3f0);--soft:light-dark(#5a6560,#a9b5af);--field:light-dark(#0d5c46,#0d5c46);--acc:#ff6a2b;--line:light-dark(#dde3e0,#2a3430)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.hero{background:var(--field);color:#fff;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+h1{font-size:clamp(32px,6vw,50px);line-height:1.05;margin:0 0 14px;font-weight:800}
+h2{font-size:24px;margin:0 0 12px}
+.hero p{margin:0 0 18px;max-width:34em;color:#e3efe9}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 20px;border-radius:12px;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.go{background:var(--acc);color:#fff;font-size:18px}
+.go:disabled{background:#7d8a84;cursor:not-allowed}
+.ghost{background:transparent;color:inherit;border:2px solid currentColor}
+#support{margin-top:10px;font-size:15px;color:#e3efe9}
+svg.pic{width:100%;height:auto}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;max-width:1240px}
+.steps div{border-top:3px solid var(--field);padding-top:10px}
+.steps b{display:block;font-size:17px}
+.steps span{color:var(--soft);font-size:15px}
+.wrap{max-width:1240px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto}
+.note{color:var(--soft);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
+/* AR 화면 위 겹침 */
+#ov{display:none;position:fixed;inset:0;color:#fff;font-family:"Noto Sans KR",system-ui,sans-serif;pointer-events:none}
+#ov.on{display:block}
+#ov .top,#ov .bot{position:absolute;left:0;right:0;padding:12px 14px;pointer-events:auto}
+#ov .top{top:0;background:linear-gradient(#000a,#0000);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#ov .bot{bottom:0;background:linear-gradient(#0000,#000c 30%)}
+.chip{min-height:44px;background:#ffffff26;color:#fff;padding:0 14px}
+.chip.sel{background:#fff;color:#111}
+#cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px}
+#msg{font-size:18px;font-weight:600;margin:0 0 4px;text-shadow:0 1px 3px #000}
+#sub{font-size:14px;color:#e6e6e6;margin:0 0 10px;text-shadow:0 1px 3px #000}
+#res{font-size:30px;font-weight:800;margin:0 0 8px;text-shadow:0 1px 4px #000}
+#ov .row{margin:0}
+#ov .go{flex:1}
+#ov .ghost{color:#fff}
+label.off{display:flex;gap:6px;align-items:center;font-size:14px}
+label.off input{width:64px;font-size:16px;min-height:40px;border-radius:8px;border:0;padding:0 6px}
+</style>
+</head>
+<body>
+<section class="band hero">
+  <div>
+    <h1>휴대폰으로 비추고 누르면 cm가 나옵니다</h1>
+    <p>표식판·자 없이 사람이나 동물을 휴대폰 카메라로 비춰서 키·체고·체장을 잽니다. 휴대폰 AR(ARCore)이 바닥과 거리를 실제 크기로 잡아 줍니다.</p>
+    <button class="go" id="start" disabled>측정 시작</button>
+    <div id="support">이 휴대폰이 AR을 지원하는지 확인하는 중…</div>
+  </div>
+  <svg class="pic" viewBox="0 0 420 260" role="img" aria-label="휴대폰이 바닥점과 높이점을 겨냥하는 그림">
+    <rect x="0" y="200" width="420" height="60" fill="#0a4a38"/>
+    <ellipse cx="270" cy="206" rx="95" ry="10" fill="#063a2c"/>
+    <path d="M200 120 q10-40 60-42 h60 q28 0 34 26 l6 40 h-14 l-6-30 h-80 l-6 30 h-14 z" fill="#f2ede4"/>
+    <path d="M318 82 q16-34 40-26 l6 22 q-10 4-20 2 l-18 24z" fill="#f2ede4"/>
+    <g stroke="#f2ede4" stroke-width="9" stroke-linecap="round"><path d="M222 150 v50"/><path d="M240 150 v50"/><path d="M318 150 v50"/><path d="M334 150 v50"/></g>
+    <rect x="30" y="70" width="44" height="80" rx="8" fill="#111" stroke="#fff" stroke-width="2"/>
+    <circle cx="52" cy="84" r="6" fill="#444"/>
+    <g stroke="#ff6a2b" stroke-width="2.5" stroke-dasharray="6 5" fill="none"><path d="M74 100 L240 200"/><path d="M74 100 L262 80"/></g>
+    <circle cx="240" cy="200" r="7" fill="#ff6a2b"/><circle cx="262" cy="80" r="7" fill="#ff6a2b"/>
+    <path d="M262 80 V200" stroke="#fff" stroke-width="2"/>
+    <text x="270" y="140" fill="#fff" font-size="16" font-weight="700">체고</text>
+    <text x="150" y="236" fill="#cfe6dc" font-size="14">① 바닥점</text>
+    <text x="150" y="60" fill="#cfe6dc" font-size="14">② 높이점</text>
+  </svg>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>재는 순서</h2>
+    <div class="steps">
+      <div><b>1. 바닥 비추기</b><span>휴대폰을 천천히 좌우로 움직여 바닥을 잡습니다. 바닥에 고리가 뜨면 '바닥 확정'.</span></div>
+      <div><b>2. 바닥점 찍기</b><span>화면 가운데 십자를 발(굽)이 바닥에 닿은 곳에 맞추고 누릅니다. 동물은 앞발·뒷발 두 곳.</span></div>
+      <div><b>3. 몸 점 찍기</b><span>사람은 머리 꼭대기, 동물은 기갑(어깨 가장 높은 곳)·견갑 앞끝·좌골 끝.</span></div>
+      <div><b>4. 결과 저장</b><span>누를 때마다 0.5초 동안 평균을 내서 손떨림을 줄입니다. 결과는 아래 기록에 쌓입니다.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2>측정 기록</h2>
+    <div class="scroll"><table id="log"><thead><tr><th>시각</th><th>대상</th><th>키·체고</th><th>체장</th><th>거리</th></tr></thead><tbody></tbody></table></div>
+    <div class="row"><button class="ghost" id="copy">기록 복사(CSV)</button><button class="ghost" id="clear">기록 비우기</button><span class="note" id="copied"></span></div>
+    <p class="note">기록은 이 휴대폰 브라우저에만 남습니다. 정확도는 아직 실측 대조 전입니다(합성 계산 시험: 조준 흔들림 0.3°에서 체고 약 ±1.5cm, 체장 약 ±2cm). 지원 기기: ARCore 지원 안드로이드 + 크롬. 아이폰 사파리는 웹 AR을 지원하지 않습니다.</p>
+  </div>
+</section>
+
+<div id="ov">
+  <div class="top">
+    <button class="chip sel" id="mPerson">사람</button>
+    <button class="chip" id="mAnimal">동물</button>
+    <label class="off" id="offWrap" hidden>몸 중심 보정 <input id="off" type="number" inputmode="decimal" value="8" step="1">cm</label>
+    <button class="chip" id="exit" style="margin-left:auto">끝내기</button>
+  </div>
+  <svg id="cross" viewBox="0 0 44 44"><circle cx="22" cy="22" r="9" fill="none" stroke="#fff" stroke-width="2"/><path d="M22 0v14M22 30v14M0 22h14M30 22h14" stroke="#ff6a2b" stroke-width="3"/></svg>
+  <div class="bot">
+    <p id="res"></p>
+    <p id="msg">바닥을 비추세요</p>
+    <p id="sub">휴대폰을 천천히 좌우로 움직이면 바닥을 찾습니다</p>
+    <div class="row">
+      <button class="ghost" id="undo">되돌리기</button>
+      <button class="go" id="act">바닥 확정</button>
+    </div>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const STEPS = {
+  person: [
+    { key: 'floor', msg: '바닥을 비추세요', sub: '바닥에 고리가 뜨면 누르세요', btn: '바닥 확정' },
+    { key: 'foot', msg: '발이 바닥에 닿은 곳', sub: '두 발 사이 바닥에 십자를 맞추세요', btn: '바닥점 찍기' },
+    { key: 'head', msg: '머리 꼭대기', sub: '정수리 가장 높은 곳에 십자를 맞추세요', btn: '머리 찍기' }],
+  animal: [
+    { key: 'floor', msg: '바닥을 비추세요', sub: '바닥에 고리가 뜨면 누르세요', btn: '바닥 확정' },
+    { key: 'hoofF', msg: '앞발굽 바닥 닿은 곳', sub: '카메라 쪽 앞발', btn: '앞발 찍기' },
+    { key: 'hoofR', msg: '뒷발굽 바닥 닿은 곳', sub: '카메라 쪽 뒷발', btn: '뒷발 찍기' },
+    { key: 'withers', msg: '기갑(어깨 가장 높은 곳)', sub: '목과 등이 만나는 등선 꼭대기', btn: '기갑 찍기' },
+    { key: 'shoulder', msg: '견갑 앞끝', sub: '어깨 앞쪽 가장 튀어나온 곳', btn: '견갑 찍기' },
+    { key: 'pin', msg: '좌골 끝', sub: '엉덩이 뒤쪽 끝 뼈', btn: '좌골 찍기' }]
+};
+let mode = 'person', step = 0, pts = {}, floorY = null, session = null, hitSrc = null, lastHit = null;
+let collecting = null, camNow = null, plane = null, result = null;
+const marks = [];
+
+// ---------- 기록
+const LS = 'ar_measure_log_v1';
+const load = () => { try { return JSON.parse(localStorage.getItem(LS) || '[]'); } catch (e) { return []; } };
+const save = rows => { try { localStorage.setItem(LS, JSON.stringify(rows)); } catch (e) {} };
+const cm = v => v == null ? '' : (v * 100).toFixed(1) + ' cm';
+function drawLog() {
+  const tb = $('log').tBodies[0]; tb.textContent = '';
+  const rows = load();
+  if (!rows.length) { const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = 5; td.textContent = '아직 기록이 없습니다'; td.className = 'note'; return; }
+  rows.slice().reverse().forEach(r => { const tr = tb.insertRow();
+    [r.time, r.mode === 'person' ? '사람' : '동물', cm(r.height_m), cm(r.length_m), cm(r.distance_m)].forEach(v => { tr.insertCell().textContent = v; }); });
+}
+$('copy').onclick = async () => {
+  const rows = load(); const head = 'time,mode,height_m,length_m,hoof_gap_m,distance_m,offset_m,graze_deg';
+  const csv = [head].concat(rows.map(r => [r.time, r.mode, r.height_m, r.length_m, r.hoof_gap_m, r.distance_m, r.offset_m, r.graze_deg].map(v => v == null ? '' : v).join(','))).join('\n');
+  try { await navigator.clipboard.writeText(csv); $('copied').textContent = `${rows.length}건 복사됨`; } catch (e) { $('copied').textContent = '복사가 막혀 있습니다'; }
+};
+$('clear').onclick = () => { if ($('clear').dataset.ask) { save([]); drawLog(); $('clear').textContent = '기록 비우기'; delete $('clear').dataset.ask; } else { $('clear').dataset.ask = 1; $('clear').textContent = '한 번 더 누르면 비웁니다'; } };
+drawLog();
+
+// ---------- 지원 확인
+(async () => {
+  let ok = false;
+  try { ok = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch (e) {}
+  $('start').disabled = !ok;
+  $('support').textContent = ok ? '이 휴대폰은 AR 측정을 지원합니다.' :
+    (window.isSecureContext ? '이 기기·브라우저는 웹 AR을 지원하지 않습니다. ARCore 지원 안드로이드 휴대폰의 크롬으로 열어 주세요.' : 'https 주소로 열어야 합니다.');
+})();
+
+// ---------- three.js
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+renderer.domElement.style.display = 'none';
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 30);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1));
+const reticle = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.08, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+reticle.matrixAutoUpdate = false; reticle.visible = false; scene.add(reticle);
+const lineMat = new THREE.LineBasicMaterial({ color: 0xff6a2b });
+function addMark(p, color) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.015, 16, 12), new THREE.MeshBasicMaterial({ color }));
+  m.position.set(p[0], p[1], p[2]); scene.add(m); marks.push(m);
+}
+function addLine(a, b) {
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
+  const l = new THREE.Line(g, lineMat); scene.add(l); marks.push(l);
+}
+function clearMarks() { marks.splice(0).forEach(m => scene.remove(m)); }
+
+// ---------- 단계
+function show() {
+  const s = STEPS[mode][step];
+  if (s) { $('msg').textContent = s.msg; $('sub').textContent = s.sub; $('act').textContent = s.btn; }
+  else { $('msg').textContent = '측정 완료'; $('sub').textContent = '저장하면 기록에 쌓입니다. 다시 재려면 되돌리기.'; $('act').textContent = '저장하고 다음'; }
+  $('offWrap').hidden = mode !== 'animal';
+  $('mPerson').classList.toggle('sel', mode === 'person'); $('mAnimal').classList.toggle('sel', mode === 'animal');
+}
+function setMode(m) { mode = m; restart(true); }
+$('mPerson').onclick = () => setMode('person');
+$('mAnimal').onclick = () => setMode('animal');
+function restart(keepFloor) {
+  pts = {}; plane = null; result = null; clearMarks(); $('res').textContent = '';
+  step = keepFloor && floorY != null ? 1 : 0; if (!step) floorY = null; show();
+}
+function rebuild() {      // 되돌리기 후 다시 그리기
+  clearMarks(); plane = null; result = null; $('res').textContent = '';
+  const order = STEPS[mode].map(s => s.key).filter(k => k !== 'floor');
+  const kept = {}; for (const k of order) if (pts[k]) kept[k] = pts[k];
+  pts = kept; recompute();
+}
+$('undo').onclick = () => {
+  if (step === 0) return;
+  step--; const k = STEPS[mode][step].key;
+  if (k === 'floor') floorY = null; else delete pts[k];
+  rebuild(); show();
+};
+$('act').onclick = () => {
+  if (!STEPS[mode][step]) { store(); restart(true); return; }
+  if (STEPS[mode][step].key === 'floor') {
+    if (!lastHit) { $('sub').textContent = '아직 바닥을 못 찾았습니다. 천천히 움직여 주세요'; return; }
+    floorY = lastHit[1]; step++; show(); return;
+  }
+  collecting = { n: 0, o: [0, 0, 0], d: [0, 0, 0], key: STEPS[mode][step].key };
+  $('act').disabled = true; $('sub').textContent = '움직이지 마세요…';
+};
+function finishCollect() {
+  const c = collecting; collecting = null; $('act').disabled = false;
+  const o = ARM.mul(c.o, 1 / c.n), d = ARM.unit(c.d);
+  const k = c.key; let p = null;
+  if (k === 'foot' || k === 'hoofF' || k === 'hoofR') p = ARM.groundPoint(o, d, floorY);
+  else {
+    if (mode === 'person') plane = ARM.facingPlane(pts.foot, o);
+    else plane = ARM.bodyPlane(pts.hoofF, pts.hoofR, o, (parseFloat($('off').value) || 0) / 100);
+    if (!plane) { $('sub').textContent = '앞발과 뒷발이 너무 가깝습니다. 되돌리기 후 다시 찍어 주세요'; return; }
+    p = ARM.onPlane(o, d, plane);
+    pts['graze_' + k] = ARM.grazeDeg(d, plane);
+  }
+  if (!p) { $('sub').textContent = '점을 계산하지 못했습니다. 방향을 바꿔 다시 눌러 주세요'; return; }
+  pts[k] = p; pts.camPos = o; step++; recompute(); show();
+}
+function recompute() {
+  clearMarks();
+  for (const k of ['foot', 'hoofF', 'hoofR', 'head', 'withers', 'shoulder', 'pin']) if (pts[k]) addMark(pts[k], k.startsWith('hoof') || k === 'foot' ? 0xffffff : 0xff6a2b);
+  if (mode === 'person' && pts.head) {
+    const base = [pts.head[0], floorY, pts.head[2]]; addLine(base, pts.head);
+    result = { height_m: ARM.personHeight(floorY, pts.foot, pts.head) };
+    $('res').textContent = `키 ${cm(result.height_m)}`;
+  }
+  if (mode === 'animal') {
+    if (pts.hoofF && pts.hoofR) addLine(pts.hoofF, pts.hoofR);
+    if (pts.withers) addLine([pts.withers[0], floorY, pts.withers[2]], pts.withers);
+    if (pts.shoulder && pts.pin) addLine(pts.shoulder, pts.pin);
+    result = ARM.animalMeasures(floorY, pts);
+    const t = []; if (result.height_m != null) t.push(`체고 ${cm(result.height_m)}`); if (result.length_m != null) t.push(`체장 ${cm(result.length_m)}`);
+    $('res').textContent = t.join(' · ');
+  }
+  if (result && pts.camPos && (pts.foot || pts.hoofF)) { const f = pts.foot || pts.hoofF; const h = ARM.sub(pts.camPos, f); h[1] = 0; result.distance_m = ARM.len(h); }
+}
+function store() {
+  if (!result) return;
+  const g = Object.keys(pts).filter(k => k.startsWith('graze_')).map(k => pts[k]);
+  const now = new Date(), z = n => String(n).padStart(2, '0');
+  const rows = load();
+  rows.push({ time: `${now.getFullYear()}-${z(now.getMonth() + 1)}-${z(now.getDate())} ${z(now.getHours())}:${z(now.getMinutes())}`, mode,
+    height_m: r4(result.height_m), length_m: r4(result.length_m), hoof_gap_m: r4(result.hoof_gap_m), distance_m: r4(result.distance_m),
+    offset_m: mode === 'animal' ? (parseFloat($('off').value) || 0) / 100 : null, graze_deg: g.length ? r4(Math.min(...g)) : null });
+  save(rows); drawLog();
+}
+const r4 = v => v == null ? null : Math.round(v * 10000) / 10000;
+
+// ---------- AR 세션
+$('start').onclick = async () => {
+  try {
+    session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay'], domOverlay: { root: $('ov') } });
+  } catch (e) { $('support').textContent = 'AR을 시작하지 못했습니다: ' + e.message; return; }
+  $('ov').classList.add('on');
+  renderer.xr.setReferenceSpaceType('local');
+  await renderer.xr.setSession(session);
+  const viewer = await session.requestReferenceSpace('viewer');
+  hitSrc = await session.requestHitTestSource({ space: viewer });
+  session.addEventListener('end', () => { $('ov').classList.remove('on'); hitSrc = null; session = null; floorY = null; restart(false); });
+  restart(false);
+};
+$('exit').onclick = () => session && session.end();
+
+const q = new THREE.Quaternion(), fwd = new THREE.Vector3();
+renderer.setAnimationLoop((t, frame) => {
+  if (!frame) return;
+  const ref = renderer.xr.getReferenceSpace();
+  const vp = frame.getViewerPose(ref);
+  if (vp) {
+    const tr = vp.transform; q.set(tr.orientation.x, tr.orientation.y, tr.orientation.z, tr.orientation.w);
+    fwd.set(0, 0, -1).applyQuaternion(q);
+    camNow = { o: [tr.position.x, tr.position.y, tr.position.z], d: [fwd.x, fwd.y, fwd.z] };
+    if (collecting) {
+      collecting.o = ARM.add(collecting.o, camNow.o); collecting.d = ARM.add(collecting.d, camNow.d);
+      if (++collecting.n >= 15) finishCollect();
+    }
+  }
+  lastHit = null; reticle.visible = false;
+  if (hitSrc) {
+    const hits = frame.getHitTestResults(hitSrc);
+    if (hits.length) {
+      const p = hits[0].getPose(ref);
+      if (p) {
+        const m = p.transform.matrix;
+        if (m[5] > 0.9) {                       // 위를 향한 면(바닥·평평한 면)만
+          lastHit = [m[12], m[13], m[14]];
+          if (step === 0) { reticle.visible = true; reticle.matrix.fromArray(m); }
+        }
+      }
+    }
+  }
+  if (floorY != null && camNow && step > 0) {    // 바닥 확정 후: 바닥 높이 평면 위 조준점
+    const g = ARM.groundPoint(camNow.o, camNow.d, floorY);
+    if (g) { reticle.visible = true; reticle.matrix.makeTranslation(g[0], g[1], g[2]); }
+  }
+  renderer.render(scene, camera);
+});
+show();
+}
+</script>
+</body>
+</html>
