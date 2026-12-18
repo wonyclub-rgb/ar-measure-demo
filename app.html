@@ -38,12 +38,16 @@ ol{padding-left:20px;margin:6px 0}
 li{margin:4px 0}
 .note{color:var(--soft);font-size:14px}
 .card{background:var(--card);border-radius:14px;padding:12px 14px;margin-top:10px}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.nums div{background:var(--bg);border-radius:10px;padding:8px 10px}
+.nums b{display:block;font-size:26px;line-height:1.1}
+.nums span{font-size:13px;color:var(--soft)}
 </style>
 </head>
 <body>
 <header>
   <h1>염소 3D 측정</h1>
-  <p>찍어서 보내면 연구소 PC가 3D로 복원해 체고·체장을 계산합니다.</p>
+  <p>찍고 '측정하기'를 누르면 연구소 PC가 3D로 복원해 체고·체장을 바로 보여 줍니다.</p>
 </header>
 <main>
   <label for="aid">개체 번호</label>
@@ -60,13 +64,23 @@ li{margin:4px 0}
   <div id="prev">
     <div id="media"></div>
     <p id="fname"></p>
-    <button class="send" id="send">구글 드라이브로 보내기</button>
-    <button class="ghost" id="save" style="margin-top:8px">휴대폰에 저장(보내기가 안 될 때)</button>
+    <button class="send" id="go">측정하기</button>
     <p id="msg"></p>
+    <div id="res" style="display:none">
+      <div class="nums" id="nums"></div>
+      <img id="rimg" alt="3D 복원 결과 그림" style="width:100%;border-radius:10px;margin-top:10px;background:#fff">
+      <p class="note" id="rnote"></p>
+    </div>
+    <button class="ghost" id="send" style="margin-top:8px">대신 구글 드라이브로 보내기</button>
   </div>
+  <details id="conn" style="margin-top:16px"><summary style="font-weight:700;min-height:44px;display:flex;align-items:center">PC 연결 설정 <span id="cst" class="note" style="margin-left:8px"></span></summary>
+    <label for="srv">PC 주소</label><input id="srv" type="text" inputmode="url" placeholder="자동">
+    <label for="pin">접속 번호(6자리)</label><input id="pin" type="number" inputmode="numeric" placeholder="대표님께 받은 번호">
+    <button class="ghost" id="csave" style="margin-top:8px">저장하고 연결 확인</button>
+  </details>
 
-  <h2>보낼 곳</h2>
-  <div class="card">'보내기' → <b>드라이브</b> → 폴더 <b>ownerslab-share › 염소측정_업로드</b> 선택 → 업로드.<br>
+  <h2>PC가 꺼져 있거나 연결이 안 될 때</h2>
+  <div class="card">'대신 구글 드라이브로 보내기' → <b>드라이브</b> → 폴더 <b>ownerslab-share › 염소측정_업로드</b> 선택 → 업로드.<br>
   <span class="note">결과는 몇 분 뒤 같은 드라이브의 <b>염소측정_결과</b> 폴더에 그림(…_결과.png)으로 생깁니다. 연구소 PC가 켜져 있고 자동 분석기가 돌고 있어야 합니다.</span></div>
 
   <h2>잘 찍는 법</h2>
@@ -108,6 +122,64 @@ function pick(f) {
 $('ph').onchange = e => pick(e.target.files[0]);
 $('vd').onchange = e => pick(e.target.files[0]);
 $('al').onchange = e => pick(e.target.files[0]);
+const ST = 'goat_conn_v1';
+let conn = {}; try { conn = JSON.parse(localStorage.getItem(ST) || '{}'); } catch (e) {}
+$('srv').value = conn.srv || ''; $('pin').value = conn.pin || '';
+async function server() {
+  if (conn.srv) return conn.srv.replace(/\/+$/, '');
+  try { const r = await fetch('endpoint.json?t=' + Date.now(), { cache: 'no-store' }); return (await r.json()).url.replace(/\/+$/, ''); } catch (e) { return ''; }
+}
+async function check() {
+  const u = await server();
+  if (!u) { $('cst').textContent = '· PC 주소 없음'; return false; }
+  try { const r = await fetch(u + '/api/ping', { cache: 'no-store' }); if (r.ok) { $('cst').textContent = '· 연결됨'; return true; } } catch (e) {}
+  $('cst').textContent = '· PC 연결 안 됨'; return false;
+}
+$('csave').onclick = async () => {
+  conn = { srv: $('srv').value.trim(), pin: $('pin').value.trim() };
+  try { localStorage.setItem(ST, JSON.stringify(conn)); } catch (e) {}
+  $('cst').textContent = '· 확인 중…'; await check();
+};
+check();
+const fmt = (v, u) => v == null ? '—' : `${v}${u}`;
+$('go').onclick = async () => {
+  if (!file) return;
+  if (!conn.pin) { $('conn').open = true; $('msg').textContent = '먼저 아래 "PC 연결 설정"에 접속 번호를 넣어 주세요.'; $('pin').focus(); return; }
+  const u = await server();
+  $('go').disabled = true; $('res').style.display = 'none';
+  const t0 = Date.now();
+  try {
+    $('msg').textContent = `PC로 보내는 중… (${(file.size / 1048576).toFixed(1)} MB)`;
+    const r = await fetch(u + '/api/measure', { method: 'POST', body: file, headers: { 'X-Pin': conn.pin, 'X-Filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    const video = /\.(mp4|mov|m4v)$/i.test(file.name);
+    for (;;) {
+      await new Promise(res => setTimeout(res, 2000));
+      const s = await (await fetch(u + '/api/job/' + j.job, { cache: 'no-store' })).json();
+      const sec = Math.round((Date.now() - t0) / 1000);
+      if (s.state === '대기') $('msg').textContent = `순서 기다리는 중 (앞에 ${s.queue_pos - 1}건) · ${sec}초`;
+      else if (s.state === '처리중') $('msg').textContent = `3D 복원 중… ${sec}초 (사진은 보통 30초~1분${video ? ', 영상은 몇 분' : ''})`;
+      else {
+        if (s.state === '오류') throw new Error(s.error || (s.row && s.row['주의']) || '분석 오류');
+        const w = s.row || {};
+        $('nums').innerHTML = '';
+        [['체고', fmt(w['체고_cm'], ' cm')], ['체장', fmt(w['체장_cm'], ' cm')], ['머리끝 높이', fmt(w['머리끝높이_cm'], ' cm')], [video ? '속도' : '카메라 높이(자동)', video ? fmt(w['속도_m_s'], ' m/s') : fmt(w['카메라높이_cm(자동)'], ' cm')]]
+          .forEach(([k, v]) => { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = v; const sp = document.createElement('span'); sp.textContent = k; d.append(b, sp); $('nums').append(d); });
+        if (w['체고차_cm'] != null) { const d = document.createElement('div'); d.innerHTML = '<b></b><span>줄자와 체고 차이</span>'; d.firstChild.textContent = `${w['체고차_cm'] > 0 ? '+' : ''}${w['체고차_cm']} cm`; $('nums').append(d); }
+        if (s.png) $('rimg').src = s.png;
+        $('rnote').textContent = (w['상태'] === 'ok' ? '' : `상태: ${w['상태']} · `) + (w['주의'] || '');
+        $('res').style.display = 'block';
+        $('msg').textContent = `완료 · ${sec}초 · 기록은 드라이브 염소측정_결과에도 저장됨`;
+        $('res').scrollIntoView({ behavior: 'smooth' });
+        break;
+      }
+    }
+  } catch (e) {
+    $('msg').textContent = '측정 실패: ' + e.message + ' — PC 연결을 확인하거나 "대신 구글 드라이브로 보내기"를 쓰세요.';
+    check();
+  } finally { $('go').disabled = false; }
+};
 $('send').onclick = async () => {
   if (!file) return;
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -115,7 +187,7 @@ $('send').onclick = async () => {
     catch (e) { $('msg').textContent = e.name === 'AbortError' ? '보내기를 취소했습니다' : '보내기 실패: ' + e.message; }
   } else $('msg').textContent = '이 브라우저는 바로 보내기를 지원하지 않습니다. 아래 "휴대폰에 저장" 후 드라이브 앱에서 올려 주세요.';
 };
-$('save').onclick = () => {
+if ($('save')) $('save').onclick = () => {
   if (!file) return;
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
   document.body.appendChild(a); a.click(); a.remove();
