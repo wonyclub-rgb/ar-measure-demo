@@ -60,6 +60,7 @@ input[type=range]{flex:1;accent-color:var(--cyan);min-height:44px}
 .note{font-size:12px;color:var(--soft);line-height:1.6}
 footer{padding:4px max(14px,2.5vw) 24px}
 .annot{grid-column:1/-1}.annot img{display:block;width:100%;max-width:960px;margin:0 auto;max-height:70vh;object-fit:contain;border-radius:10px;background:#050b10}.legend2{font-size:12px;color:#9fb6c4;margin-top:8px}.legend2 i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;vertical-align:middle}.legend2 i:first-child{margin-left:0}
+#view.ph{height:auto;aspect-ratio:4/3;max-height:70vh}#pvBox{position:absolute;inset:0;z-index:5;background:#050b10;display:flex;align-items:center;justify-content:center}#pvBox[hidden]{display:none}#pv{max-width:100%;max-height:100%;object-fit:contain}.pvtag{position:absolute;left:10px;top:10px;background:rgba(10,20,30,.8);color:#e8f3f8;font-size:13px;font-weight:700;padding:5px 10px;border-radius:8px}.pvleg{position:absolute;left:10px;bottom:8px;right:10px;font-size:11.5px;color:#cfe3ee;background:rgba(10,20,30,.7);padding:4px 8px;border-radius:6px}.pvleg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 3px 0 8px;vertical-align:middle}.pvleg i:first-child{margin-left:0}
 @media (max-width:960px){main{grid-template-columns:minmax(0,1fr)}#view{height:52vh}.cams{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:560px){.ptitle .r{margin-left:0;width:100%;flex-wrap:wrap}.step{font-size:11px;padding:6px}.cards{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cards .w{grid-column:1/-1}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
@@ -78,10 +79,10 @@ footer{padding:4px max(14px,2.5vw) 24px}
     <div class="legend2"><i style="background:#ec4899"></i>기준점 <i style="background:#22d3ee"></i>체고(기갑→바닥) <i style="background:#4ade80"></i>체장(어깨 끝→좌골) · 수치는 5대 융합 3D에서 계산</div>
   </section>
   <section class="panel" aria-label="3D 복원 화면">
-    <div class="ptitle">3D 복원 (게이트 좌표, 실제 처리 프로그램 결과)
-      <span class="r"><span class="seg" role="group" aria-label="복원 방식"><button data-m="B" aria-pressed="true">5대 융합</button><button data-m="A" aria-pressed="false" id="abtn">1대만</button></span>
+    <div class="ptitle">통과 재생 (실제 처리 프로그램 결과)
+      <span class="r"><span class="seg" role="group" aria-label="보기"><button data-pv="photo" aria-pressed="true">사진</button><button data-pv="3d" aria-pressed="false">3D 점군</button></span><span class="seg" role="group" aria-label="복원 방식"><button data-m="B" aria-pressed="true">5대 융합</button><button data-m="A" aria-pressed="false" id="abtn">1대만</button></span>
       <span class="seg"><button id="gtb" aria-pressed="false">정답 겹쳐 보기</button></span></span></div>
-    <div id="view"><div class="legend"><i style="background:var(--cyan)"></i>복원 점군(높이 색) <i style="background:#ff4fd8;margin-left:8px"></i>체고·체장 측정선 <span id="lgt" hidden><i style="background:#ffffff;margin-left:8px"></i>정답 형상</span><br>끌어서 돌리기 · 두 손가락/휠로 확대</div></div>
+    <div id="view"><div id="pvBox"><img id="pv" alt="측면 카메라 사진 위 기준점과 체고·체장 표시"><div class="pvtag" id="pvTag"></div><div class="pvleg"><i style="background:#ec4899"></i>기준점 <i style="background:#22d3ee"></i>체고 <i style="background:#4ade80"></i>체장 · 측면 카메라 사진 · 수치는 5대 융합 3D에서 계산</div></div><div class="legend" id="leg3d"><i style="background:var(--cyan)"></i>복원 점군(높이 색) <i style="background:#ff4fd8;margin-left:8px"></i>체고·체장 측정선 <span id="lgt" hidden><i style="background:#ffffff;margin-left:8px"></i>정답 형상</span><br>끌어서 돌리기 · 두 손가락/휠로 확대</div></div>
     <div class="ctrl"><button class="play" id="play">▶ 재생</button><input type="range" id="slider" min="0" value="0" aria-label="프레임"><span id="tlabel"></span></div>
     <div class="steps" id="steps">
       <div class="step" data-s="0"><b>① 5대 동시 촬영</b>전·후·좌·우·상부</div>
@@ -220,8 +221,13 @@ function cloudFrom(arr, colorFn, size) {
   return new THREE.Points(g, new THREE.PointsMaterial({ size, vertexColors: true, sizeAttenuation: true }));
 }
 const decoded = [];
+let pvMode = 'photo';
+function setPv(m) { pvMode = m; document.querySelectorAll('[data-pv]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pv === m)); $('pvBox').hidden = m !== 'photo'; $('leg3d').hidden = m === 'photo'; $('view').classList.toggle('ph', m === 'photo'); dispatchEvent(new Event('resize')); }
+function showPhoto(i) { const f = F[i]; if (!f) return; if (f.img) $('pv').src = 'dashboard/' + f.img;
+  const cm = v => v == null ? '—' : (v * 100).toFixed(1);
+  $('pvTag').textContent = f.state === 'inside' && f.h ? `${f.t.toFixed(1)}초 · 체고 ${cm(f.h)} cm · 체장 ${cm(f.l)} cm` : `${f.t.toFixed(1)}초 · ${({absent:'게이트 비어 있음',entering:'진입 중',inside:'계측 중',exiting:'나가는 중'})[f.state] || '통과 완료'}`; }
 function showFrame(i) {
-  idx = i; const f = F[i];
+  idx = i; const f = F[i]; showPhoto(i);
   if (cloudObj) { scene.remove(cloudObj); cloudObj.geometry.dispose(); }
   if (gtObj) { scene.remove(gtObj); gtObj.geometry.dispose(); gtObj = null; }
   if (mlines) { scene.remove(mlines); mlines = null; }
@@ -332,6 +338,7 @@ function setVideo(kind) {
   if (F.length) updatePanels();
 }
 document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => setVideo(b.dataset.v));
+document.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => setPv(b.dataset.pv)); setPv('photo');
 document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
   mode = b.dataset.m; document.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', x === b)); showFrame(idx);
 });
@@ -344,7 +351,7 @@ $('play').onclick = () => { if (playing) return stop(); playing = true; $('play'
 fetch('dashboard/data.json').then(r => r.json()).then(d => {
   D = d; F = d.frames; D.single_camera = d.single_camera || 'left';
   if (d.annot_side) { const a = d.annot_side, cm = v => v == null ? '—' : (v * 100).toFixed(1);
-    document.getElementById('annot').src = 'dashboard/' + a.file; document.getElementById('annotP').hidden = false;
+    document.getElementById('annot').src = 'dashboard/' + a.file; /* 맨 위 정지 사진은 재생 화면으로 대체 */ F.forEach(f => { if (f.img) { const im = new Image(); im.src = 'dashboard/' + f.img; } });
     document.getElementById('annotInfo').textContent = `${a.t.toFixed(1)}초 · 체고 ${cm(a.h)} (정답 ${cm(a.gt_h)}) · 체장 ${cm(a.l)} (정답 ${cm(a.gt_l)}) cm`; }
   $('slider').max = F.length - 1; $('abtn').textContent = '1대만(' + (CAMNAME[D.single_camera] || D.single_camera) + ')';
   buildGate(); buildStatic(); resize(); placeCam(); loop();
